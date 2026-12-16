@@ -36,14 +36,14 @@ const args = [
   join('public', 'engine', 'autopilot_engine.mjs'),
 ];
 
-const emxx = process.platform === 'win32' ? 'em++.bat' : 'em++';
+const emxx = 'em++'; // em++.exe or em++.bat on Windows, found through PATH
 console.log(`${emxx} ${args.join(' ')}`);
-const res = spawnSync(emxx, args, { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
+// Through a shell so Windows finds em++.exe or em++.bat; the arguments have no spaces, but quote them anyway.
+const command = [emxx, ...args.map((a) => `"${a}"`)].join(' ');
+const res = spawnSync(command, { cwd: ROOT, stdio: 'inherit', shell: true });
 if (res.error || res.status !== 0) {
   console.error(
-    res.error?.code === 'ENOENT' || res.status === 1 && !res.signal
-      ? '\nCould not run em++. Install Emscripten and activate it in this terminal (README, "C++ engine").'
-      : '',
+    '\nThe WebAssembly build failed. If em++ was not found, install Emscripten and activate it in this terminal (README, "C++ engine").',
   );
   process.exit(res.status ?? 1);
 }

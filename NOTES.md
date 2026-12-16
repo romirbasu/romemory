@@ -53,9 +53,15 @@ The author asked for the computation in C++ ("as much as possible"), to learn th
   - `golden.test.ts` writes 400 cases from TypeScript to `cpp/tests/golden.txt`.
   - `npm run test:cpp` (g++) checks the C++ against them: 2,280/2,280 checks pass.
   - `wasm.test.ts` compares the compiled WebAssembly with TypeScript once it exists.
-- **Not built yet:** the WebAssembly itself. Installing Emscripten here was blocked, so
-  `public/engine/` is empty and the plugin runs the TypeScript engine. After installing Emscripten
-  (README), `npm run build:wasm` produces it; commit the two files.
+- **WebAssembly is built** with Emscripten 7.0.5 (emsdk in `~/emsdk`): `autopilot_engine.mjs` (27 KB) and
+  `autopilot_engine.wasm` (45 KB) in `public/engine/`, committed.
+  - `wasm.test.ts` passes: the WebAssembly engine matches TypeScript to 1e-9.
+  - Loaded in Chromium from `http://localhost:8080` the way `loadEngine()` does: 600 card scorings
+    took 3.4 ms.
+  - `serve-plugin.mjs` serves `.mjs` as text/javascript and `.wasm` as application/wasm; browsers
+    refuse modules with the wrong type.
+  - Still to check: that RemNote's sandboxed iframe allows the import. If it doesn't, the plugin
+    stays on TypeScript, and the dashboard footer shows which engine ran.
 
 ### Live test (to run in RemNote desktop)
 
