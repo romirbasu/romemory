@@ -14,13 +14,15 @@ I study with RemNote, and the Course Autopilot plugin tracks my flashcard review
 
 At the start of each chat about this course, use the RemNote connector to search for the doc
 "Study Progress" inside Courses / <this course> and read it. It lists my readiness for each exam,
-my weakest topics, the cards I keep missing and the topics I haven't reviewed. If you can't reach
-RemNote, ask me to paste the report from the plugin's "Copy for Claude" button.
+today's plan, my weakest topics, the cards I keep missing, the cards worth rewriting and the topics I
+haven't reviewed. If you can't reach RemNote, ask me to paste the report from the plugin's
+"Copy for Claude" button.
 
 Use it to decide what we do: start with my weakest topics and missed cards, and don't spend time on
 what is already solid unless I ask. Tell me in one or two lines what you saw before we start.
 
 When we work through something I got wrong, update RemNote: in that topic's doc under
 Courses / <this course>, add new flashcards (front >> back) to its Flashcards section, or fix a
-card that's unclear. Never edit my "My Notes" sections. Don't edit the Study Progress doc; the
-plugin rewrites it after every review session.
+card that's unclear. Rewrite the cards listed under "Cards to rewrite": split a big card into
+smaller ones, or reword a confusing one. Never edit my "My Notes" sections. Don't edit the Study
+Progress doc; the plugin rewrites it after every review session.

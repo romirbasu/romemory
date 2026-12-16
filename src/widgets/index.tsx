@@ -5,15 +5,16 @@ import '../index.css';
 
 // Every SDK call here is checked against https://plugins.remnote.com (see NOTES.md).
 async function onActivate(plugin: ReactRNPlugin) {
-  // AppNamespace.registerWidget — docs: /advanced/widgets, /api/classes/AppNamespace
+  // The sidebar: add a course, a course summary, the Claude hand-off.
   await plugin.app.registerWidget('course_autopilot', WidgetLocation.RightSidebar, {
     dimensions: { height: 'auto', width: '100%' },
+    widgetTabTitle: 'Course Autopilot',
   });
-  await plugin.app.registerWidget('spike_widget', WidgetLocation.RightSidebar, {
+  // The full study dashboard, opened in a pane.
+  await plugin.app.registerWidget('dashboard', WidgetLocation.Pane, {
     dimensions: { height: 'auto', width: '100%' },
   });
 
-  // AppNamespace.registerCommand + WindowNamespace.openWidgetInRightSidebar — /api/classes/*
   await plugin.app.registerCommand({
     id: 'open-course-autopilot',
     name: 'Course Autopilot: Open',
@@ -22,14 +23,31 @@ async function onActivate(plugin: ReactRNPlugin) {
     },
   });
   await plugin.app.registerCommand({
-    id: 'open-spikes',
-    name: 'Course Autopilot: Open spikes',
+    id: 'open-course-dashboard',
+    name: 'Course Autopilot: Open dashboard',
     action: async () => {
-      await plugin.window.openWidgetInRightSidebar('spike_widget');
+      await plugin.window.openWidgetInPane('dashboard');
     },
   });
 
-  // Knowledge Tracker: keep each course's Study Progress doc current after flashcard reviews.
+  // TEMP (exam-date probe, remove after): log the Deck powerup slots of the Rem open in the focused pane.
+  await plugin.app.registerCommand({
+    id: 'dev-probe-exam',
+    name: 'Course Autopilot (dev): Probe exam fields',
+    action: async () => {
+      const { readDeckSlots } = await import('../lib/examDates');
+      const paneId = await plugin.window.getFocusedPaneId();
+      const remId = await plugin.window.getOpenPaneRemId(paneId);
+      const rem = remId ? await plugin.rem.findOne(remId) : undefined;
+      if (!rem) return plugin.app.toast('No Rem open');
+      const slots = await readDeckSlots(rem);
+      await plugin.storage.setSession('probe', slots);
+      await plugin.app.toast(JSON.stringify(slots).slice(0, 400));
+      console.log('[course-autopilot probe]', slots);
+    },
+  });
+
+  // Keep each course's Study Progress doc current after flashcard reviews.
   // EventNamespace.addListener + AppEvents.QueueCompleteCard / QueueExit (docs: /advanced/events).
   let timer: ReturnType<typeof setTimeout> | undefined;
   const refreshSoon = (ms: number) => {
@@ -40,10 +58,6 @@ async function onActivate(plugin: ReactRNPlugin) {
   };
   plugin.event.addListener(AppEvents.QueueCompleteCard, undefined, () => refreshSoon(60_000));
   plugin.event.addListener(AppEvents.QueueExit, undefined, () => refreshSoon(2_000));
-
-  await plugin.app.toast('Course Autopilot (dev) loaded');
-  // Dev convenience: open the main widget straight away.
-  await plugin.window.openWidgetInRightSidebar('course_autopilot');
 }
 
 async function onDeactivate(_: ReactRNPlugin) {}

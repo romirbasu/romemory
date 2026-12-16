@@ -50,7 +50,15 @@ const config = {
         },
       },
       {
+        // `import css from './x.css?raw'`: the stylesheet as a string, rendered in a <style> tag so it
+        // works the same in dev and in the store build.
         test: /\.css$/i,
+        resourceQuery: /raw/,
+        type: 'asset/source',
+      },
+      {
+        test: /\.css$/i,
+        resourceQuery: { not: [/raw/] },
         use: [
           isDevelopment ? 'style-loader' : MiniCssExtractPlugin.loader,
           { loader: 'css-loader', options: { url: false } },

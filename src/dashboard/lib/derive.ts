@@ -1,9 +1,9 @@
-import { analyzeCourse, weakCards, type CardStat, type CardStatus, type CourseStat, type TopicSnapshot } from '@analysis';
+import { problemCards, statAt, weakCards, weekSummary, type CardStat, type CardStatus, type CourseStat } from '../../lib/analysis';
 
 /**
  * Everything the dashboard shows, derived from one synced CourseStat.
  * Each card carries its full review history, so past readiness is replayed from history
- * (same scoring as the plugin) instead of needing a stored snapshot per day.
+ * (statAt in analysis.ts, the same scoring as the Study Progress doc).
  */
 
 export const DAY = 24 * 60 * 60 * 1000;
@@ -19,28 +19,6 @@ const addDays = (ms: number, n: number) => {
   return startOfDay(d.getTime());
 };
 
-function snapshotsUntil(stat: CourseStat, until: number): TopicSnapshot[] {
-  return stat.topics.map((t) => ({
-    remId: t.remId,
-    title: t.title,
-    folder: t.folder,
-    cards: t.cards.map((c) => ({
-      cardId: c.cardId,
-      remId: c.remId,
-      front: c.front,
-      reverse: c.reverse,
-      history: c.history.filter((h) => h.date <= until),
-      timesWrongInRow: 0,
-      nextDue: null,
-    })),
-  }));
-}
-
-const examDates = (stat: CourseStat) => Object.fromEntries(stat.exams.map((e) => [e.name, e.date]));
-
-/** The course as it stood at the end of a past moment, scored from the answers given by then. */
-export const statAt = (stat: CourseStat, ms: number) => analyzeCourse(stat.course, snapshotsUntil(stat, ms), examDates(stat), ms);
-
 export type DayPoint = {
   day: number; // local midnight
   readiness: number | null;
@@ -51,7 +29,7 @@ export type DayPoint = {
   future: boolean;
 };
 
-const examCards = (stat: CourseStat, exam: string) => stat.topics.filter((t) => t.folder === exam).flatMap((t) => t.cards);
+const examCards = (stat: CourseStat, exam: string) => stat.topics.filter((t) => t.folder === exam && !t.practice).flatMap((t) => t.cards);
 
 /**
  * One point per day for an exam: readiness at the end of each day and that day's answers.
@@ -142,7 +120,7 @@ export const cardsWorstFirst = (cards: CardStat[]) =>
 
 export const dueNow = (cards: CardStat[], at: number) => cards.filter((c) => c.nextDue !== null && c.nextDue <= at).length;
 
-export { weakCards };
+export { problemCards, statAt, weakCards, weekSummary };
 
 // ---------- formatting ----------
 

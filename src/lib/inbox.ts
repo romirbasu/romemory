@@ -1,5 +1,5 @@
 import type { PluginRem, RNPlugin } from '@remnote/plugin-sdk';
-import { parseCoursePack, type ParseResult } from './coursePack';
+import { parseAnyPack, type AnyParseResult } from './coursePack';
 
 export const INBOX_DOC_NAME = 'Course Autopilot Inbox';
 const BUILT_KEY = 'built-pack-rem-ids';
@@ -11,7 +11,7 @@ export type InboxItem = {
   remIds: string[];
   /** Character length of each chunk, for finding RemNote's per-Rem limit. */
   chunkLengths: number[];
-  result: ParseResult;
+  result: AnyParseResult;
   built: boolean;
 };
 
@@ -21,7 +21,7 @@ const startsPack = (t: string) => /^\s*(```(json)?\s*)?\{\s*"schema"/i.test(t);
 
 /**
  * Find the top-level "Course Autopilot Inbox" doc that the Claude skill writes to (via RemNote's
- * Claude connector) and parse its children as Course Packs.
+ * Claude connector) and parse its children as Course Packs or Practice Packs.
  *
  * RemNote splits long text across consecutive Rem (seen mid-word on a ~20 KB pack), so a pack is
  * the run of consecutive children starting at one that begins with {"schema"…, joined with no
@@ -51,7 +51,7 @@ export async function scanInbox(plugin: RNPlugin): Promise<InboxScan> {
     remId: g[0].id,
     remIds: g.map((c) => c.id),
     chunkLengths: g.map((c) => c.text.length),
-    result: parseCoursePack(g.map((c) => c.text).join('')),
+    result: parseAnyPack(g.map((c) => c.text).join('')),
     built: built.has(g[0].id),
   }));
   return { found: true, docId: inbox._id, items };

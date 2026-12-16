@@ -1,22 +1,23 @@
 import type { PluginRem, RNPlugin } from '@remnote/plugin-sdk';
 import { analyzeCourse, buildReport, type CardSnapshot, type CourseStat, type TopicSnapshot } from './analysis';
 import { ROOT_FOLDER } from './build';
-import { syncCourses } from './dashboard';
+import { getExamDates, getExamFolderIds, readSchedulerDate, setExamDates, writeSchedulerDate } from './examDates';
 
 /**
  * Knowledge Tracker: reads the review history of every card in Courses/<course>/<exam>/<topic>.
  *
- * SDK calls (all on plugins.remnote.com): rem.findByName, getChildrenRem, getDescendants, getCards,
- * richText.toString, Card.{_id, remId, type, repetitionHistory, timesWrongInRow, nextRepetitionTime},
- * rem.createRem, setText, setParent, setIsDocument, setFontSize, remove, richText.parseFromMarkdown,
- * storage.getSynced/setSynced.
+ * SDK calls (all on plugins.remnote.com): rem.findByName, findOne, getChildrenRem, getDescendants,
+ * getCards, isFolder (types only, verified), richText.toString, Card.{_id, type, repetitionHistory,
+ * timesWrongInRow, nextRepetitionTime}, createRem, setText, setParent, setIsDocument, setFontSize,
+ * remove, richText.parseFromMarkdown, storage.getSynced/setSynced/setSession.
  */
 
 export const PROGRESS_DOC = 'Study Progress';
-const EXAM_DATES_KEY = 'exam-dates';
+/** Session-storage key the dashboard pane watches: set after every background refresh. */
+export const LAST_SCAN_KEY = 'last-scan-at';
 
 export type CourseRef = { remId: string; name: string };
-type ExamDates = Record<string, Record<string, string | null>>; // courseRemId -> exam -> YYYY-MM-DD
+export { getExamDates, setExamDates };
 
 const text = async (plugin: RNPlugin, rem: PluginRem) => (rem.text ? (await plugin.richText.toString(rem.text)).trim() : '');
 
@@ -31,54 +32,75 @@ export async function listCourses(plugin: RNPlugin): Promise<CourseRef[]> {
   return out;
 }
 
-export async function getExamDates(plugin: RNPlugin, courseRemId: string) {
-  const all = (await plugin.storage.getSynced<ExamDates>(EXAM_DATES_KEY)) ?? {};
-  return all[courseRemId] ?? {};
+/** The course's exam folders: folders, or folders the builder recorded. Never Study Progress or a stray doc. */
+async function examFolders(plugin: RNPlugin, courseRem: PluginRem): Promise<{ rem: PluginRem; name: string }[]> {
+  const known = await getExamFolderIds(plugin);
+  const out: { rem: PluginRem; name: string }[] = [];
+  for (const child of await courseRem.getChildrenRem()) {
+    const name = await text(plugin, child);
+    if (!name || name === PROGRESS_DOC) continue;
+    const isFolder = known.has(child._id) || (await (child as any).isFolder?.().catch(() => false));
+    if (isFolder) out.push({ rem: child, name });
+  }
+  return out;
 }
 
-export async function setExamDates(plugin: RNPlugin, courseRemId: string, dates: Record<string, string | null>) {
-  const all = (await plugin.storage.getSynced<ExamDates>(EXAM_DATES_KEY)) ?? {};
-  all[courseRemId] = { ...(all[courseRemId] ?? {}), ...dates };
-  await plugin.storage.setSynced(EXAM_DATES_KEY, all);
+async function topicSnapshot(plugin: RNPlugin, topicRem: PluginRem, folder: string): Promise<TopicSnapshot | null> {
+  const title = await text(plugin, topicRem);
+  if (!title) return null;
+  const rems = [topicRem, ...(await topicRem.getDescendants())];
+  const perRem = await Promise.all(
+    rems.map(async (rem) => {
+      const remCards = await rem.getCards();
+      if (!remCards.length) return [] as CardSnapshot[];
+      const [front, back] = await Promise.all([text(plugin, rem), rem.backText ? plugin.richText.toString(rem.backText) : Promise.resolve('')]);
+      return remCards.map(
+        (card): CardSnapshot => ({
+          cardId: card._id,
+          remId: rem._id,
+          front,
+          back: back.trim() || undefined,
+          reverse: card.type === 'backward',
+          history: (card.repetitionHistory ?? []).map((h) => ({ date: h.date, score: h.score })),
+          timesWrongInRow: card.timesWrongInRow ?? 0,
+          nextDue: card.nextRepetitionTime ?? null,
+        }),
+      );
+    }),
+  );
+  return { remId: topicRem._id, title, folder, cards: perRem.flat() };
 }
 
 /** Walk one course and snapshot every card's review history. */
 export async function scanCourse(plugin: RNPlugin, course: CourseRef): Promise<CourseStat> {
   const courseRem = await plugin.rem.findOne(course.remId);
   if (!courseRem) throw new Error(`Course "${course.name}" not found`);
+  const folders = await examFolders(plugin, courseRem);
+
   const topics: TopicSnapshot[] = [];
-
-  for (const folder of await courseRem.getChildrenRem()) {
-    const folderName = await text(plugin, folder);
-    if (!folderName || folderName === PROGRESS_DOC) continue;
-    for (const topicRem of await folder.getChildrenRem()) {
-      const title = await text(plugin, topicRem);
-      if (!title) continue;
-      const cards: CardSnapshot[] = [];
-      for (const rem of [topicRem, ...(await topicRem.getDescendants())]) {
-        const remCards = await rem.getCards();
-        if (!remCards.length) continue;
-        const front = await text(plugin, rem);
-        for (const card of remCards) {
-          cards.push({
-            cardId: card._id,
-            remId: rem._id,
-            front,
-            reverse: card.type === 'backward',
-            history: (card.repetitionHistory ?? []).map((h) => ({ date: h.date, score: h.score })),
-            timesWrongInRow: card.timesWrongInRow ?? 0,
-            nextDue: card.nextRepetitionTime ?? null,
-          });
-        }
-      }
-      topics.push({ remId: topicRem._id, title, folder: folderName, cards });
-    }
+  const dates = { ...(await getExamDates(plugin, course.remId)) };
+  for (const f of folders) {
+    // A date set in RemNote's own Exam Scheduler wins over the plugin's copy.
+    const inRemNote = await readSchedulerDate(f.rem);
+    if (inRemNote) dates[f.name] = inRemNote;
+    const snaps = await Promise.all((await f.rem.getChildrenRem()).map((t) => topicSnapshot(plugin, t, f.name)));
+    for (const s of snaps) if (s) topics.push(s);
   }
-
-  return analyzeCourse(course.name, topics, await getExamDates(plugin, course.remId));
+  return analyzeCourse(course.name, topics, dates);
 }
 
-/** Rewrite Courses/<course>/Study Progress, the doc Claude reads through RemNote's connector. */
+/** Set an exam's date in the plugin and in RemNote's Exam Scheduler. Returns whether RemNote took it. */
+export async function saveExamDate(plugin: RNPlugin, course: CourseRef, exam: string, date: string | null): Promise<boolean> {
+  await setExamDates(plugin, course.remId, { [exam]: date });
+  const folder = await plugin.rem.findByName([exam], course.remId);
+  return folder ? writeSchedulerDate(plugin, folder, date) : false;
+}
+
+/**
+ * Write Courses/<course>/Study Progress, the doc Claude reads through RemNote's connector.
+ * Updates in place: headings are matched by title, a line is only rewritten when its text changed,
+ * and only extra Rem are removed. So RemNote's history and Claude's reads see small, stable edits.
+ */
 export async function writeProgressDoc(plugin: RNPlugin, course: CourseRef, stat: CourseStat): Promise<string> {
   let doc = await plugin.rem.findByName([PROGRESS_DOC], course.remId);
   if (!doc) {
@@ -88,42 +110,53 @@ export async function writeProgressDoc(plugin: RNPlugin, course: CourseRef, stat
     await doc.setParent(course.remId);
     await doc.setIsDocument(true);
   }
-  for (const child of await doc.getChildrenRem()) await child.remove();
 
-  for (const section of buildReport(stat)) {
-    const head = await plugin.rem.createRem();
-    if (!head) continue;
-    await head.setText([section.title]);
-    await head.setParent(doc._id);
-    await head.setFontSize('H2');
-    for (const line of section.lines) {
-      const rem = await plugin.rem.createRem();
-      if (!rem) continue;
-      await rem.setText(await plugin.richText.parseFromMarkdown(line));
-      await rem.setParent(head._id);
+  const sections = buildReport(stat);
+  const heads = await doc.getChildrenRem();
+  const headTitles = await Promise.all(heads.map((h) => text(plugin, h)));
+  const wanted = new Set(sections.map((s) => s.title));
+
+  for (const [i, h] of heads.entries()) if (!wanted.has(headTitles[i])) await h.remove();
+
+  for (const [pos, section] of sections.entries()) {
+    let head = heads.find((_, i) => headTitles[i] === section.title);
+    if (!head) {
+      head = await plugin.rem.createRem();
+      if (!head) continue;
+      await head.setText([section.title]);
+      await head.setFontSize('H2');
     }
+    await head.setParent(doc._id, pos);
+
+    const lines = await head.getChildrenRem();
+    for (const [i, line] of section.lines.entries()) {
+      const existing = lines[i];
+      if (existing) {
+        if ((await text(plugin, existing)) !== line.trim()) await existing.setText(await plugin.richText.parseFromMarkdown(line));
+      } else {
+        const rem = await plugin.rem.createRem();
+        if (!rem) continue;
+        await rem.setText(await plugin.richText.parseFromMarkdown(line));
+        await rem.setParent(head._id);
+      }
+    }
+    for (const extra of lines.slice(section.lines.length)) await extra.remove();
   }
   return doc._id;
 }
 
 let running: Promise<void> | null = null;
 
-/**
- * Rescan every course, rewrite its Study Progress doc, and send it to the local dashboard.
- * One run at a time. A dashboard that isn't running only records a failed sync; it never stops the doc update.
- */
-export function refreshAllProgress(plugin: RNPlugin, opts: { doc?: boolean; dashboard?: boolean } = {}): Promise<void> {
-  const { doc = true, dashboard = true } = opts;
+/** Rescan every course and rewrite its Study Progress doc. One run at a time. */
+export function refreshAllProgress(plugin: RNPlugin): Promise<void> {
   if (running) return running;
   running = (async () => {
     try {
-      const items: { course: CourseRef; stat: CourseStat }[] = [];
       for (const course of await listCourses(plugin)) {
         const stat = await scanCourse(plugin, course);
-        items.push({ course, stat });
-        if (doc && stat.topics.some((t) => t.cards.length)) await writeProgressDoc(plugin, course, stat);
+        if (stat.topics.some((t) => t.cards.length)) await writeProgressDoc(plugin, course, stat);
       }
-      if (dashboard && items.length) await syncCourses(plugin, items).catch((e) => console.warn('[course-autopilot] dashboard sync failed', e));
+      await plugin.storage.setSession(LAST_SCAN_KEY, Date.now());
     } finally {
       running = null;
     }

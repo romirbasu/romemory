@@ -1,46 +1,27 @@
 import { useEffect, useState } from 'react';
 import { usePlugin } from '@remnote/plugin-sdk';
-import { buildReport, reportToText, type CourseStat } from '../lib/analysis';
-import {
-  dashboardPageUrl,
-  getDashboardUrl,
-  getSyncStatus,
-  setDashboardUrl,
-  syncCourses,
-  syncPayload,
-  type SyncStatus,
-} from '../lib/dashboard';
-import { listCourses, scanCourse, setExamDates, writeProgressDoc, type CourseRef } from '../lib/tracker';
-import { Button, CopyButton, Icon, LinkButton } from './ui';
+import { buildReport, pct, reportToText, weakCards, type CourseStat } from '../lib/analysis';
+import { readTopicNotes } from '../lib/notes';
+import { CLAUDE_URL, tutorPrompt } from '../lib/prompts';
+import { listCourses, saveExamDate, scanCourse, writeProgressDoc, type CourseRef } from '../lib/tracker';
+import { Button, CopyButton, LinkButton } from './ui';
 
 /**
- * The Dashboard tab. Stats live on the dashboard website now; RemNote only keeps what it needs:
- * exam dates (they shape the stats), the sync status, and the Claude hand-off.
+ * The sidebar's Dashboard tab: a summary of one course, exam dates, and the Claude hand-off.
+ * The full dashboard opens in a RemNote pane.
  */
 
-function ago(ms: number) {
-  const s = Math.round((Date.now() - ms) / 1000);
-  if (s < 45) return 'just now';
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
-  return new Date(ms).toLocaleDateString();
-}
-
-const START_CMD = 'cd course-autopilot/dashboard && npm start';
+export const DASHBOARD_WIDGET = 'dashboard';
 
 export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
   const plugin = usePlugin();
   const [courses, setCourses] = useState<CourseRef[] | null>(null);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [stat, setStat] = useState<CourseStat | null>(null);
-  const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const [editUrl, setEditUrl] = useState<string | null>(null);
+  const [tutor, setTutor] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [, tick] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
   const course = courses?.find((c) => c.remId === courseId) ?? null;
 
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -52,30 +33,25 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
-      setStatus((await getSyncStatus(plugin)) ?? null);
     }
   };
 
-  const syncAll = async (cs: CourseRef[]) => {
-    const items = [];
-    for (const c of cs) items.push({ course: c, stat: await scanCourse(plugin, c) });
-    await syncCourses(plugin, items);
-    return items;
+  const read = async (c: CourseRef) => {
+    const s = await scanCourse(plugin, c);
+    setStat(s);
+    const soon = s.exams.find((e) => e.cards > 0) ?? s.exams[0] ?? null;
+    const notes = await readTopicNotes(plugin, weakCards(s, 10).map(({ topic }) => topic.remId));
+    setTutor(tutorPrompt(s, soon, notes));
   };
 
   useEffect(() => {
-    getDashboardUrl(plugin).then(setUrl);
     run('Reading your reviews…', async () => {
       const cs = await listCourses(plugin);
       setCourses(cs);
       if (!cs.length) return;
       setCourseId(cs[0].remId);
-      setStat(await scanCourse(plugin, cs[0]));
-      // Opening the tab is a good moment to bring the dashboard up to date.
-      await syncAll(cs);
+      await read(cs[0]);
     });
-    const t = setInterval(() => tick((n) => n + 1), 30_000);
-    return () => clearInterval(t);
   }, []);
 
   if (courses && !courses.length)
@@ -84,15 +60,15 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
         <p style={{ margin: '0 0 8px' }}>
           <b>No courses yet</b>
         </p>
-        <p className="ca-muted" style={{ margin: '0 0 10px' }}>Bring a course in from your Claude project, then your progress shows up on the dashboard.</p>
+        <p className="ca-muted" style={{ margin: '0 0 10px' }}>Bring a course in from your Claude project, then your progress shows up here.</p>
         <Button icon="download" variant="primary" onClick={onAddCourse}>
           Add a course
         </Button>
       </div>
     );
 
+  const exams = stat?.exams.filter((e) => e.cards > 0) ?? [];
   const reportText = stat ? reportToText(stat.course, buildReport(stat)) : '';
-  const pageUrl = url ? dashboardPageUrl(url, courseId ?? undefined) : null;
 
   return (
     <div>
@@ -104,7 +80,7 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
           onChange={(e) => {
             const c = courses.find((x) => x.remId === e.target.value) ?? null;
             setCourseId(e.target.value);
-            if (c) run('Reading your reviews…', async () => setStat(await scanCourse(plugin, c)));
+            if (c) run('Reading your reviews…', () => read(c));
           }}
         >
           {courses.map((c) => (
@@ -115,87 +91,67 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
         </select>
       )}
 
-      <div className="ca-card">
-        <div className="ca-row" style={{ gap: 8, alignItems: 'flex-start' }}>
-          <span className={status?.ok ? 'ca-ok' : status ? 'ca-err' : 'ca-muted'} style={{ display: 'inline-flex', width: 16, marginTop: 1 }}>
-            <Icon name={status?.ok ? 'check' : 'chart'} />
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <b>
-              {busy && busy.startsWith('Sync')
-                ? 'Syncing…'
-                : status?.ok
-                  ? `Synced ${ago(status.at)}`
-                  : status
-                    ? 'Dashboard not reachable'
-                    : 'Not synced yet'}
-            </b>
-            <p className="ca-muted" style={{ margin: '2px 0 0' }}>
-              {status?.ok
-                ? 'Your stats are on the dashboard. It updates after every review session.'
-                : status
-                  ? 'Start it on this computer, then press Sync now:'
-                  : 'Your stats show on the dashboard website, which runs on this computer.'}
-            </p>
-            {status && !status.ok && (
-              <div className="ca-row" style={{ marginTop: 6, gap: 6 }}>
-                <code style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, background: 'var(--rn-clr-background-primary, #fff)' }}>{START_CMD}</code>
-                <CopyButton small text={START_CMD} label="Copy" variant="secondary" />
-              </div>
-            )}
+      {exams.map((e) => (
+        <div key={e.name} className="ca-card">
+          <div className="ca-row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <b>{e.name}</b>
+            <span className="ca-muted">{e.date ? (e.daysLeft === 0 ? 'today' : `${e.daysLeft} days left`) : 'no date'}</span>
           </div>
-        </div>
-        <div className="ca-row" style={{ marginTop: 10 }}>
-          {pageUrl && (
-            <LinkButton href={pageUrl} variant="primary">
-              Open dashboard
-            </LinkButton>
+          <div className="ca-row" style={{ alignItems: 'baseline', gap: 8, marginTop: 6 }}>
+            <span className="ca-big">{pct(e.readiness)}</span>
+            <span className="ca-muted">readiness</span>
+          </div>
+          {e.examDayOnPlan !== null && e.examDayIfStop !== null && (
+            <p className="ca-muted" style={{ margin: '4px 0 0' }}>
+              Exam day: {pct(e.examDayIfStop)} if you stop, {pct(e.examDayOnPlan)} on the plan.
+            </p>
           )}
-          <Button
-            icon="refresh"
-            disabled={!!busy || !courses}
-            onClick={() => run('Syncing…', async () => {
-              if (!courses) return;
-              const items = await syncAll(courses);
-              const mine = items.find((i) => i.course.remId === courseId);
-              if (mine) setStat(mine.stat);
-            })}
-          >
-            Sync now
-          </Button>
+          <p style={{ margin: '8px 0 0' }}>
+            <b>Today:</b> {e.plan.total ? `${e.plan.total} cards, about ${e.plan.minutes} min` : 'nothing due'}
+            {e.plan.topics[0] && <span className="ca-muted"> · start with {e.plan.topics[0].title}</span>}
+          </p>
         </div>
+      ))}
+      {busy && <p className="ca-muted">{busy}</p>}
+
+      <div className="ca-row" style={{ marginTop: 8 }}>
+        <Button icon="chart" variant="primary" block onClick={() => plugin.window.openWidgetInPane(DASHBOARD_WIDGET)}>
+          Open dashboard
+        </Button>
       </div>
 
-      {stat && stat.exams.length > 0 && (
+      {stat && stat.exams.length > 0 && course && (
         <>
           <h3>Exam dates</h3>
           {stat.exams.map((e) => (
             <div key={e.name} className="ca-row" style={{ justifyContent: 'space-between', margin: '4px 0' }}>
               <span>{e.name}</span>
-              <span className="ca-row" style={{ gap: 6 }}>
-                {e.daysLeft !== null && <span className="ca-muted">{e.daysLeft === 0 ? 'today' : `${e.daysLeft} days`}</span>}
-                <input
-                  type="date"
-                  className="ca-input"
-                  value={e.date ?? ''}
-                  onChange={(ev) => {
-                    const d = ev.target.value || null;
-                    run('Saving date…', async () => {
-                      if (!course || !courses) return;
-                      await setExamDates(plugin, course.remId, { [e.name]: d });
-                      const items = await syncAll(courses).catch(() => null);
-                      setStat(items?.find((i) => i.course.remId === course.remId)?.stat ?? (await scanCourse(plugin, course)));
-                    });
-                  }}
-                />
-              </span>
+              <input
+                type="date"
+                className="ca-input"
+                value={e.date ?? ''}
+                onChange={(ev) => {
+                  const d = ev.target.value || null;
+                  run('Saving date…', async () => {
+                    const ok = await saveExamDate(plugin, course, e.name, d);
+                    setNote(ok ? 'Saved, and set in RemNote’s Exam Scheduler.' : 'Saved in Course Autopilot.');
+                    await read(course);
+                  });
+                }}
+              />
             </div>
           ))}
+          {note && <p className="ca-ok">{note}</p>}
         </>
       )}
 
       <h3>Claude</h3>
       <div className="ca-row">
+        {stat && <CopyButton small text={tutor} label="Start a tutor session" toast="Copied. Paste it into your Claude project." />}
+        <LinkButton href={CLAUDE_URL}>Open Claude</LinkButton>
+      </div>
+      <div className="ca-row" style={{ marginTop: 6 }}>
+        {stat && <CopyButton small text={reportText} label="Copy for Claude" variant="secondary" toast="Copied. Paste it into your Claude chat." />}
         <Button
           icon="doc"
           small
@@ -213,52 +169,11 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
         >
           Update doc
         </Button>
-        {stat && <CopyButton small text={reportText} label="Copy for Claude" variant="secondary" toast="Copied. Paste it into your Claude chat." />}
       </div>
-
-      {busy && !busy.startsWith('Sync') && <p className="ca-muted">{busy}</p>}
+      <p className="ca-muted" style={{ marginTop: 6 }}>
+        Your Study Progress doc updates by itself after every review session.
+      </p>
       {error && <p className="ca-err">{error}</p>}
-
-      <details style={{ marginTop: 14 }}>
-        <summary className="ca-muted" style={{ cursor: 'pointer' }}>
-          Sync not working?
-        </summary>
-        <p className="ca-muted" style={{ margin: '6px 0' }}>
-          Copy this course's data, then on the dashboard choose <b>Paste data</b>.
-        </p>
-        {stat && course && (
-          <CopyButton
-            small
-            variant="secondary"
-            label="Copy data for the dashboard"
-            text={JSON.stringify(syncPayload(course, stat, 'paste'))}
-            toast="Copied. On the dashboard, choose Paste data."
-          />
-        )}
-        <p className="ca-muted" style={{ margin: '10px 0 4px' }}>Dashboard address</p>
-        <div className="ca-row" style={{ gap: 6 }}>
-          <input
-            className="ca-input"
-            style={{ flex: 1 }}
-            value={editUrl ?? url ?? ''}
-            onChange={(e) => setEditUrl(e.target.value)}
-          />
-          <Button
-            small
-            disabled={editUrl === null}
-            onClick={() =>
-              run('Saving…', async () => {
-                if (editUrl === null) return;
-                await setDashboardUrl(plugin, editUrl);
-                setUrl(await getDashboardUrl(plugin));
-                setEditUrl(null);
-              })
-            }
-          >
-            Save
-          </Button>
-        </div>
-      </details>
     </div>
   );
 }

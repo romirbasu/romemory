@@ -1,5 +1,20 @@
+@font-face {
+  font-family: 'Source Serif 4 Variable';
+  src: url('fonts/source-serif-4-latin-opsz-normal.woff2') format('woff2-variations');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Source Serif 4 Variable';
+  src: url('fonts/source-serif-4-latin-opsz-italic.woff2') format('woff2-variations');
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+}
+
 /*
-  Course Autopilot dashboard. Design brief (see DESIGN.md):
+  Course Autopilot dashboard, shown inside RemNote as a full pane. Design brief (see DESIGN.md):
   warm and academic, like a well-kept study notebook. Paper, ink, one deep blue accent.
   Serif (Source Serif 4) for headings and the headline numbers; the system sans for everything you scan.
   Status colors (solid/shaky/weak) were checked with the dataviz palette validator, light and dark.
@@ -36,8 +51,8 @@
   --shadow-pop: 0 10px 30px rgba(40, 28, 10, 0.12), 0 1px 2px rgba(40, 28, 10, 0.08);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Dark theme: set from RemNote's own theme by the widget (data-theme on <html>). */
+:root[data-theme='dark'] {
     color-scheme: dark;
     --page: #17140f;
     --surface: #1f1c17;
@@ -60,7 +75,6 @@
     --down-text: #ee8a80;
 
     --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
-  }
 }
 
 * { box-sizing: border-box; }
@@ -255,3 +269,60 @@ code.cmd { font-family: var(--mono); font-size: 12.5px; background: var(--surfac
 .foot svg { width: 14px; height: 14px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- in RemNote ---------- */
+html, body { min-height: 100%; }
+.topbar { backdrop-filter: none; background: var(--page); }
+.wrap { padding: 0 28px; }
+.head { padding: 28px 0 22px; }
+.date-input { height: 28px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); padding: 0 8px; font-size: 13px; }
+.loading { padding: 80px 0; text-align: center; color: var(--ink-3); font-family: var(--serif); font-style: italic; font-size: 16px; }
+
+/* projections under the hero number */
+.proj { display: grid; gap: 6px; margin: 14px 0 0; font-size: 13px; color: var(--ink-2); }
+.proj b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.proj .good b { color: var(--up-text); }
+.proj .bad b { color: var(--down-text); }
+
+/* today strip */
+.today { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 28px; align-items: center; }
+.today .big { font-family: var(--serif); font-size: 44px; line-height: 1; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
+.today .big small { font-size: 15px; color: var(--ink-2); font-family: var(--sans); letter-spacing: 0; margin-left: 6px; }
+.today .sub { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 12.5px; max-width: 100%; cursor: pointer; color: var(--ink); }
+.chip:hover { border-color: var(--rule-strong); }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
+.chip em { font-style: normal; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.actions-col { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+@media (max-width: 980px) { .today { grid-template-columns: 1fr; } .actions-col { flex-direction: row; flex-wrap: wrap; } }
+
+/* rewrite + practice lists */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { padding: 10px 0; border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.rows li:last-child { border-bottom: 0; padding-bottom: 0; }
+.rows li:first-child { padding-top: 0; }
+.rows .front { font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.rows .meta { grid-column: 1; font-size: 12px; color: var(--ink-3); }
+.rows .btn { grid-row: 1 / span 2; grid-column: 2; height: 28px; padding: 0 10px; font-size: 12px; }
+.score { font-family: var(--serif); font-size: 26px; font-weight: 500; font-variant-numeric: lining-nums; }
+
+/* week card */
+.week { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.week b { display: block; font-family: var(--serif); font-size: 26px; font-weight: 500; line-height: 1.05; font-variant-numeric: lining-nums; }
+.week span { font-size: 12px; color: var(--ink-2); }
+.week-exams { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.week-exams b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* all courses */
+.courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.course-card { cursor: pointer; text-align: left; font: inherit; color: inherit; transition: border-color .12s; }
+.course-card:hover { border-color: var(--rule-strong); }
+.course-card h3 { font-family: var(--serif); font-size: 21px; font-weight: 600; margin: 0 0 4px; line-height: 1.2; }
+.course-card .ready { font-family: var(--serif); font-size: 48px; font-weight: 500; line-height: 1; margin: 16px 0 4px; letter-spacing: -0.03em; }
+.course-card .ready small { font-size: 22px; color: var(--ink-2); }
+
+/* dialog steps */
+.dialog ol { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 10px; font-size: 13.5px; }
+.ok { color: var(--up-text); font-size: 13px; margin: 0; }

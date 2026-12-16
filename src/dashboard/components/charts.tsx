@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { CardStatus, TopicStat } from '@analysis';
+import type { CardStatus, TopicStat } from '../../lib/analysis';
 import { DAY, fmtDay, pct, startOfDay, STATUS_LABEL, STATUS_ORDER, type DayCount, type DayPoint } from '../lib/derive';
 import { Icon } from './icons';
 

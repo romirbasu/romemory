@@ -29,7 +29,12 @@ Use everything you know from this project: the syllabus, lecture notes, my quest
       "date_covered": "<YYYY-MM-DD or null>",
       "summary": "<3–6 bullet points in markdown: definitions, key formulas, when to use what>",
       "from_claude": "<markdown bullets: what I specifically struggled with, mistakes I made, exam tips from this project; empty string if nothing>",
-      "flashcards": [{ "front": "<question>", "back": "<answer>" }],
+      "flashcards": [
+        { "type": "basic", "front": "<question>", "back": "<answer>" },
+        { "type": "cloze", "text": "<one sentence with the part to recall in {{double braces}}>" },
+        { "type": "concept", "front": "<term>", "back": "<what it means>" },
+        { "type": "multiline", "front": "<what to list, e.g. steps of a method>", "items": ["<item 1>", "<item 2>"] }
+      ],
       "starter": false
     }
   ],
@@ -39,9 +44,14 @@ Use everything you know from this project: the syllabus, lecture notes, my quest
 
 **Rules**
 1. Cover every topic that's on the exam, in course order.
-2. Give 5–10 flashcards per topic. Weight them toward the formulas, theorems and problem types that are most likely on the exam, and toward my weak spots. Keep each front a single question and each back short.
+2. Give 5–10 flashcards per topic. Weight them toward the formulas, theorems and problem types that are most likely on the exam, and toward my weak spots. Pick the card type that fits each fact:
+   - **cloze** for a formula or key fact inside a sentence (hide only the part to remember),
+   - **concept** for a term and its definition,
+   - **multiline** for steps of a method or a list to recall in order,
+   - **basic** for everything else, like "when do you use…?" or a short problem. Use **both** instead of basic only if recalling it backwards is useful too.
+   Keep each front a single question and each answer short.
 3. Write math in plain Unicode (x², ∂f/∂x, ∇f, ∫∫_D, θ, ≤, →), **not** LaTeX `$…$`.
-4. Never write the character sequences `>>`, `<<`, `<>`, `::`, `;;`, `{{` or `}}` inside summary or from_claude, because RemNote treats them as flashcard syntax.
+4. Never write the character sequences `>>`, `<<`, `<>`, `::`, `;;`, `{{` or `}}` inside summary or from_claude, because RemNote treats them as flashcard syntax. Double braces belong only in the text of a cloze card.
 5. Unknown dates are `null`. Don't guess. If a topic's content comes only from its title, set `"starter": true`.
 6. Use `\n` for line breaks inside strings, and make sure the JSON is valid.
 7. **If there are more than 12 topics, split the output into parts of at most 12 topics.** Send Part 1 now and wait for me to say "next" before each further part. Every part is a complete pack: the same `course`, the same exam name and date, and `topic_ids` listing only the topics in that part.

@@ -6,17 +6,23 @@
   "repoUrl": "https://github.com/romirbasu/course-autopilot",
   "version": {
     "major": 0,
-    "minor": 0,
-    "patch": 1
+    "minor": 1,
+    "patch": 0
   },
   "theme": [],
   "enableOnMobile": false,
-  "description": "Drop in a syllabus and build the whole semester in RemNote: topic docs, starter flashcards and exam dates.",
+  "description": "Turn the Claude project you use for a class into a RemNote course (topic docs, flashcards, exam dates), then see your readiness, a daily plan and the cards to fix, and feed it back to Claude.",
   "requestNative": false,
   "requiredScopes": [
     {
-      "type": "All",
+      "type": "DescendantsOfName",
+      "remName": "Courses",
       "level": "ReadCreateModifyDelete"
+    },
+    {
+      "type": "DescendantsOfName",
+      "remName": "Course Autopilot Inbox",
+      "level": "Read"
     }
   ]
 }

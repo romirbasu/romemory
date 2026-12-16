@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { renderWidget, usePlugin } from '@remnote/plugin-sdk';
-import { CoursePackSchema, parseCoursePack, type CoursePack, type Topic } from '../lib/coursePack';
+import { CoursePackSchema, parseAnyPack, type CoursePack, type PracticePack, type Topic } from '../lib/coursePack';
 import { INBOX_DOC_NAME, markBuilt, scanInbox, type InboxScan } from '../lib/inbox';
-import { buildCourse, type BuildReport } from '../lib/build';
+import { buildCourse, buildPractice, type BuildReport } from '../lib/build';
 import { listCourses } from '../lib/tracker';
 import { CLAUDE_URL, MCP_HELP_URL, exportPrompt, projectInstructions } from '../lib/prompts';
 import { DashboardPanel } from '../components/DashboardPanel';
@@ -110,7 +110,8 @@ function Review({
           </div>
           <p className="ca-muted" style={{ margin: '4px 0 8px' }}>
             {report.topicsCreated} new topics, {report.topicsUpdated} updated, {report.cardsAdded} flashcards added to your queue.
-            {report.examFolders.some((f) => f.date) && ' Exam dates are saved in the Dashboard tab.'}
+            {report.examFolders.some((f) => f.inScheduler) && ' Exam dates are set in RemNote’s Exam Scheduler too.'}
+            {report.examFolders.some((f) => f.date && !f.inScheduler) && ' Exam dates are saved in the Dashboard tab.'}
           </p>
           <div className="ca-row">
             <Button icon="chart" variant="primary" onClick={onDone}>
@@ -189,13 +190,28 @@ function AddCourse({ onReview }: { onReview: (pack: CoursePack, sourceRemId: str
   const [scan, setScan] = useState<InboxScan | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
 
-  const reviewPaste = () => {
-    const r = parseCoursePack(paste);
-    if (r.ok) {
-      setPasteErrors([]);
-      setPaste('');
-      onReview(r.pack, null);
-    } else setPasteErrors(r.errors);
+  const [practiceDone, setPracticeDone] = useState<string | null>(null);
+
+  const practice = async (pack: PracticePack, sourceRemId: string | null) => {
+    setPracticeDone(null);
+    try {
+      const r = await buildPractice(plugin, pack, () => {});
+      if (sourceRemId) await markBuilt(plugin, sourceRemId);
+      setPracticeDone(`${r.title} for the ${pack.exam}: ${r.questions} questions added.`);
+      const doc = await plugin.rem.findOne(r.docRemId);
+      if (doc) await plugin.window.openRem(doc);
+    } catch (e) {
+      setPasteErrors([String(e)]);
+    }
+  };
+
+  const reviewPaste = async () => {
+    const r = parseAnyPack(paste);
+    if (!r.ok) return setPasteErrors(r.errors);
+    setPasteErrors([]);
+    setPaste('');
+    if (r.kind === 'practice') await practice(r.pack, null);
+    else onReview(r.pack, null);
   };
 
   const checkInbox = async () => {
@@ -242,6 +258,7 @@ function AddCourse({ onReview }: { onReview: (pack: CoursePack, sourceRemId: str
           </Button>
         </div>
         <Errors errors={pasteErrors} />
+        {practiceDone && <p className="ca-ok">{practiceDone}</p>}
         <p className="ca-muted" style={{ marginTop: 6 }}>
           Big course? Claude sends it in parts. Build each part, then tell Claude “next”.
         </p>
@@ -266,11 +283,24 @@ function AddCourse({ onReview }: { onReview: (pack: CoursePack, sourceRemId: str
                   <b>{item.result.pack.course}</b>
                   <span className="ca-muted">
                     {' '}
-                    · {item.result.pack.topics.length} topics{item.built ? ' · built' : ''}
+                    ·{' '}
+                    {item.result.kind === 'practice'
+                      ? `practice exam, ${item.result.pack.questions.length} questions`
+                      : `${item.result.pack.topics.length} topics`}
+                    {item.built ? ' · built' : ''}
                   </span>
                 </span>
-                <Button small icon="sparkles" onClick={() => item.result.ok && onReview(item.result.pack, item.remId)}>
-                  Review
+                <Button
+                  small
+                  icon="sparkles"
+                  onClick={() => {
+                    const r = item.result;
+                    if (!r.ok) return;
+                    if (r.kind === 'practice') practice(r.pack, item.remId);
+                    else onReview(r.pack, item.remId);
+                  }}
+                >
+                  {item.result.kind === 'practice' ? 'Build' : 'Review'}
                 </Button>
               </div>
             ) : (
