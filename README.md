@@ -11,7 +11,7 @@ shows how ready you are for each exam, and feeds your progress back to Claude.
   **Summary**, **From Claude** (what your project knows about you), **My Notes** (left empty for you)
   and **Flashcards**, as real RemNote cards: basic, two-way, concept, cloze and multi-line.
   Exam dates also go into RemNote's Exam Scheduler. Building again is safe: it only fills in what's missing.
-- **Dashboard** (a full page inside RemNote). For each exam:
+- **Dashboard** (a large popup inside RemNote). For each exam:
   - **Readiness:** the share of cards you'd likely remember now, from a memory model that replays your answers
   - **Exam-day projection:** if you stop now, and if you keep to the plan
   - **Today's plan:** cards and minutes, weakest topics first, paced so every card is seen before the exam

@@ -3,8 +3,8 @@
 ## Overhaul (2026-12-16), branch `overhaul/in-remnote-dashboard`
 
 What changed, and why:
-- **The dashboard moved into RemNote.** It's a `WidgetLocation.Pane` widget (`src/widgets/dashboard.tsx`),
-  opened with `plugin.window.openWidgetInPane('dashboard')`. The Node server, the Vite website, the
+- **The dashboard moved into RemNote.** It's a popup widget (`src/widgets/dashboard.tsx`). It was a
+  pane at first, which crashed RemNote's layout; see "Pane crash" below. The Node server, the Vite website, the
   sync code and the macOS login item are gone, so there's nothing to keep running and it works on
   Windows, macOS and RemNote web. The charts were ported as they were (`src/dashboard/`), and the
   stylesheet is imported as text (`?raw`) and rendered in a `<style>` tag. The theme follows RemNote's
@@ -62,6 +62,18 @@ The author asked for the computation in C++ ("as much as possible"), to learn th
     refuse modules with the wrong type.
   - Still to check: that RemNote's sandboxed iframe allows the import. If it doesn't, the plugin
     stays on TypeScript, and the dashboard footer shows which engine ran.
+
+### Pane crash (2026-12-16) and the fix
+The first live run crashed RemNote's window layout, flooding it with "Cannot parse window string:
+(notes~)-((notes~)-50)_(widget~…)_50" and "Too many routing changes in last 1 second" errors.
+- **Cause:** a RemNote bug. Its saved window layout can't be read back once it contains a plugin pane
+  (`openWidgetInPane`), and the 0.1.0 dashboard was a pane. The step325/remquest plugin documents the
+  same error and works around it the same way.
+- **Fix:** the dashboard is a `WidgetLocation.Popup` opened with `widget.openPopup`, so the layout is
+  never touched. On activation, `removeWidgetPanes` (`src/lib/panes.ts`) rewrites the layout without
+  plugin panes, using `getCurrentWindowTree` + `setRemWindowTree`. There's no `closePane` in SDK 0.0.46.
+  Covered by `panes.test.ts`.
+- **Rule:** never use `openWidgetInPane` in this plugin.
 
 ### Live test (to run in RemNote desktop)
 

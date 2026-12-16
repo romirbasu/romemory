@@ -115,7 +115,7 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
       {busy && <p className="ca-muted">{busy}</p>}
 
       <div className="ca-row" style={{ marginTop: 8 }}>
-        <Button icon="chart" variant="primary" block onClick={() => plugin.window.openWidgetInPane(DASHBOARD_WIDGET)}>
+        <Button icon="chart" variant="primary" block onClick={() => plugin.widget.openPopup(DASHBOARD_WIDGET, undefined, true)}>
           Open dashboard
         </Button>
       </div>

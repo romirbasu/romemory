@@ -3,7 +3,7 @@ import { App } from '../dashboard/App';
 import { loadEngine } from '../lib/engine';
 import css from '../dashboard/styles.css?raw';
 
-/** The full-page study dashboard, opened in a RemNote pane (WidgetLocation.Pane). */
+/** The study dashboard, opened as a popup (WidgetLocation.Popup). Not a pane: see lib/panes.ts. */
 function Dashboard() {
   return (
     <>

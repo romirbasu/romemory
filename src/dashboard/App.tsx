@@ -165,6 +165,9 @@ export function App() {
             <Icon name="refresh" />
             {busy ? 'Reading…' : 'Refresh'}
           </button>
+          <button className="btn ghost" onClick={() => plugin.widget.closePopup()} aria-label="Close the dashboard">
+            Close
+          </button>
         </div>
       </header>
 

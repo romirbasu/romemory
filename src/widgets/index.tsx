@@ -1,5 +1,6 @@
 import { AppEvents, declareIndexPlugin, type ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
 import { loadEngine } from '../lib/engine';
+import { removeWidgetPanes } from '../lib/panes';
 import { refreshAllProgress } from '../lib/tracker';
 import '../style.css';
 import '../index.css';
@@ -14,10 +15,14 @@ async function onActivate(plugin: ReactRNPlugin) {
     dimensions: { height: 'auto', width: '100%' },
     widgetTabTitle: 'Course Autopilot',
   });
-  // The full study dashboard, opened in a pane.
-  await plugin.app.registerWidget('dashboard', WidgetLocation.Pane, {
-    dimensions: { height: 'auto', width: '100%' },
+  // The full study dashboard, opened as a popup. Not a pane: RemNote can't read its window layout
+  // back once it contains a plugin pane (see lib/panes.ts).
+  await plugin.app.registerWidget('dashboard', WidgetLocation.Popup, {
+    dimensions: { height: 'auto', width: 1100 },
   });
+  // Repair layouts broken by 0.1.0, which opened the dashboard as a pane.
+  const removed = await removeWidgetPanes(plugin);
+  if (removed) await plugin.app.toast(`Course Autopilot: closed ${removed} broken dashboard pane${removed === 1 ? '' : 's'}.`);
 
   await plugin.app.registerCommand({
     id: 'open-course-autopilot',
@@ -36,7 +41,7 @@ async function onActivate(plugin: ReactRNPlugin) {
     keywords: 'course autopilot dashboard readiness study plan',
     keyboardShortcut: 'opt+shift+d', // Alt+Shift+D on Windows, Option+Shift+D on Mac
     action: async () => {
-      await plugin.window.openWidgetInPane('dashboard');
+      await plugin.widget.openPopup('dashboard', undefined, true);
     },
   });
 
