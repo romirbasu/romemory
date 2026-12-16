@@ -238,3 +238,5 @@ What it is: a **Tracker** tab in the Course Autopilot widget (now the default ta
   needs port 8080: stop the login item first (`launchctl bootout gui/$(id -u)/com.courseautopilot.dashboard`).
 - Side effect: the plugin iframe and the dashboard are both on localhost, so the sync no longer
   crosses from a public site to a local one.
+- **Confirmed:** with the plugin loaded from localhost:8080, the RemNote desktop app synced the real
+  course to the dashboard by itself (a real course: 31 topics, 206 cards). No paste needed.
