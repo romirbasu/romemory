@@ -31,8 +31,10 @@ Claude, through RemNote's own MCP connector, teach to the student's weak spots.
 - `DescendantsOfName "Course Autopilot Inbox"`, Read: Course Packs that Claude writes through RemNote's
   MCP connector land in this doc.
 
-**Network and data.** The plugin makes no network requests and sends no data to any third party. It has
-no API keys. Claude only sees what the student pastes into it, or what they let it read through
+**Network and data.** The plugin's only network request is to a server on the student's own computer
+(`http://localhost:8080`, started from this repo), which shows the dashboard website. Nothing goes to a
+third party, and there are no API keys. Without that server the plugin works as before; only the
+website is missing. Claude only sees what the student pastes into it, or what they let it read through
 RemNote's own connector.
 
 **Paid features.** It complements, and doesn't replace, RemNote's paid features:

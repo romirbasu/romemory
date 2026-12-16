@@ -9,7 +9,7 @@
     "test:cpp": "node scripts/test-cpp.mjs",
     "build:wasm": "node scripts/build-wasm.mjs",
     "dev": "cross-env NODE_ENV=development webpack-dev-server --color --progress --no-open",
-    "build": "npx remnote-plugin validate && shx rm -rf dist && cross-env NODE_ENV=production webpack --color --progress && cd dist && bestzip ../PluginZip.zip ./*",
+    "build": "npx remnote-plugin validate && shx rm -rf dist && cross-env NODE_ENV=production webpack --color && cross-env NODE_ENV=production webpack --config webpack.web.config.js --color && cd dist && bestzip ../PluginZip.zip ./*",
     "serve": "node scripts/serve-plugin.mjs",
     "prompts": "cross-env UPDATE_PROMPTS=1 vitest run src/lib/__tests__/prompts.test.ts",
     "golden": "cross-env UPDATE_GOLDEN=1 vitest run src/lib/__tests__/golden.test.ts"

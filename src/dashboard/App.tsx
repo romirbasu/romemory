@@ -1,13 +1,36 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppEvents, useAPIEventListener, usePlugin, useSessionStorageState } from '@remnote/plugin-sdk';
 import type { CardStat, CourseStat, ExamStat, TopicStat } from '../lib/analysis';
-import { parseAnyPack } from '../lib/coursePack';
-import { buildPractice } from '../lib/build';
-import { readTopicNotes } from '../lib/notes';
-import { CLAUDE_URL, practicePrompt, rewritePrompt, tutorPrompt } from '../lib/prompts';
-import { LAST_SCAN_KEY, listCourses, saveExamDate, scanCourse, type CourseRef } from '../lib/tracker';
-import { copyText } from '../components/ui';
+import { CLAUDE_URL, practicePrompt, rewritePrompt, tutorPrompt, type TopicNotes } from '../lib/prompts';
 import { engine, loadEngine } from '../lib/engine';
+
+/**
+ * The study dashboard website (http://localhost:8080/dashboard/). The plugin sends each course's
+ * stats to the local server after every review session (src/lib/sync.ts); this page reads them.
+ * No RemNote SDK here: it's a normal web page.
+ */
+
+type CourseSummary = { id: string; name: string; lastSyncAt: number };
+type CourseRecord = CourseSummary & { stat: CourseStat; notes: Record<string, TopicNotes> };
+
+async function getJSON<T>(url: string): Promise<T> {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const routeId = () => {
+  const m = location.hash.match(/^#\/course\/(.+)$/);
+  return m ? decodeURIComponent(m[1]) : null;
+};
 import {
   ago,
   calendar,
@@ -30,31 +53,14 @@ import { Icon, Logo, StatusMark } from './components/icons';
 
 const ALL = '__all__';
 
-/** Follow RemNote's light/dark theme: its plugin iframes get --rn-clr-* variables and a `dark` class. */
-function useRemNoteTheme() {
+/** Follow the system's light/dark setting. */
+function useTheme() {
   useEffect(() => {
-    const apply = () => {
-      const root = document.documentElement;
-      let dark = root.classList.contains('dark') || document.body.classList.contains('dark');
-      const bg = getComputedStyle(root).getPropertyValue('--rn-clr-background-primary').trim();
-      const m = bg.match(/^#([0-9a-f]{6})$/i) ?? null;
-      if (m) {
-        const n = parseInt(m[1], 16);
-        const lum = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
-        dark = lum < 110;
-      } else if (!root.classList.contains('dark') && !bg) dark = matchMedia('(prefers-color-scheme: dark)').matches;
-      root.dataset.theme = dark ? 'dark' : 'light';
-    };
-    apply();
-    const mo = new MutationObserver(apply);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
-    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     const mq = matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => (document.documentElement.dataset.theme = mq.matches ? 'dark' : 'light');
+    apply();
     mq.addEventListener?.('change', apply);
-    return () => {
-      mo.disconnect();
-      mq.removeEventListener?.('change', apply);
-    };
+    return () => mq.removeEventListener?.('change', apply);
   }, []);
 }
 
@@ -82,111 +88,100 @@ function CopyBtn({ text, label, primary, onCopied }: { text: () => string | Prom
 // ---------- app shell ----------
 
 export function App() {
-  const plugin = usePlugin();
-  useRemNoteTheme();
+  useTheme();
   const now = useNow();
-  const [courses, setCourses] = useState<CourseRef[] | null>(null);
-  const [active, setActive] = useState<string | null>(null);
-  const [stats, setStats] = useState<Record<string, CourseStat>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [scannedAt, setScannedAt] = useState<number | null>(null);
-  const [lastBackgroundScan] = useSessionStorageState<number>(LAST_SCAN_KEY, 0);
+  const [courses, setCourses] = useState<CourseSummary[] | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [records, setRecords] = useState<Record<string, CourseRecord>>({});
+  const [wanted, setWanted] = useState<string | null>(routeId());
   const [engineName, setEngineName] = useState(engine().name);
 
-  const load = async (which: string | null, list = courses) => {
-    if (!list) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const targets = which === ALL ? list : list.filter((c) => c.remId === which);
-      const next: Record<string, CourseStat> = {};
-      for (const c of targets) next[c.remId] = await scanCourse(plugin, c);
-      setStats((s) => ({ ...s, ...next }));
-      setScannedAt(Date.now());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   useEffect(() => {
-    loadEngine().then((e) => setEngineName(e.name));
-    listCourses(plugin)
-      .then((cs) => {
-        setCourses(cs);
-        const first = cs.length > 1 ? ALL : (cs[0]?.remId ?? null);
-        setActive(first);
-        if (first) load(first, cs);
-      })
-      .catch((e) => setError(String(e)));
+    loadEngine('/engine/autopilot_engine.mjs').then((e) => setEngineName(e.name));
+    const onHash = () => setWanted(routeId());
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
   }, []);
 
-  // After a review session the plugin rescans in the background; follow it.
+  // The plugin pushes after each review session; poll so this page follows without a reload.
   useEffect(() => {
-    if (lastBackgroundScan && active) load(active);
-  }, [lastBackgroundScan]);
-  useAPIEventListener(AppEvents.QueueExit, undefined, () => setTimeout(() => active && load(active), 3000));
+    let stop = false;
+    const poll = async () => {
+      try {
+        const list = await getJSON<CourseSummary[]>('/api/courses');
+        if (stop) return;
+        setOffline(false);
+        setCourses((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
+      } catch {
+        if (!stop) setOffline(true);
+      }
+    };
+    poll();
+    const t = setInterval(poll, 5000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, []);
 
-  const open = (id: string) => {
-    setActive(id);
-    load(id);
-  };
-  const course = courses?.find((c) => c.remId === active) ?? null;
-  const stat = active && active !== ALL ? stats[active] : null;
+  // Fetch any course whose sync is newer than what this page has.
+  useEffect(() => {
+    for (const c of courses ?? []) {
+      if (records[c.id]?.lastSyncAt === c.lastSyncAt) continue;
+      getJSON<CourseRecord>(`/api/courses/${encodeURIComponent(c.id)}`)
+        .then((r) => setRecords((rs) => ({ ...rs, [r.id]: r })))
+        .catch(() => {});
+    }
+  }, [courses]);
+
+  const active = wanted && courses?.some((c) => c.id === wanted) ? wanted : courses && courses.length > 1 ? ALL : (courses?.[0]?.id ?? null);
+  const record = active && active !== ALL ? records[active] : null;
+  const go = (id: string) => (location.hash = id === ALL ? '#/' : `#/course/${encodeURIComponent(id)}`);
 
   return (
     <>
       <header className="topbar">
         <div className="wrap">
-          <span className="wordmark">
+          <a className="wordmark" href="#/">
             <Logo />
             Course Autopilot
-          </span>
+          </a>
           <div className="spacer" />
           {courses && courses.length > 1 && (
-            <select className="select" value={active ?? ''} onChange={(e) => open(e.target.value)} aria-label="Course">
+            <select className="select" value={active ?? ''} onChange={(e) => go(e.target.value)} aria-label="Course">
               <option value={ALL}>All courses</option>
               {courses.map((c) => (
-                <option key={c.remId} value={c.remId}>
+                <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
           )}
-          {scannedAt && (
-            <span className="sync" title={new Date(scannedAt).toLocaleString()}>
-              <span className="dot" />
-              Read from your reviews {ago(scannedAt, now)}
+          {record && (
+            <span className="sync" title={new Date(record.lastSyncAt).toLocaleString()}>
+              <span className={`dot ${now - record.lastSyncAt > 6 * 3600_000 ? 'stale' : ''}`} />
+              Synced from RemNote {ago(record.lastSyncAt, now)}
             </span>
           )}
-          <button className="btn ghost" disabled={busy || !active} onClick={() => active && load(active)}>
-            <Icon name="refresh" />
-            {busy ? 'Reading…' : 'Refresh'}
-          </button>
-          <button className="btn ghost" onClick={() => plugin.widget.closePopup()} aria-label="Close the dashboard">
-            Close
-          </button>
+          {offline && <span className="sync">The local server stopped. Run “npm run serve”.</span>}
         </div>
       </header>
 
       <main className="wrap">
-        {error && <p className="err" style={{ marginTop: 16 }}>{error}</p>}
-        {courses === null ? (
-          <p className="loading">Reading your courses…</p>
-        ) : courses.length === 0 ? (
-          <Empty />
+        {courses === null && !offline ? (
+          <p className="loading">Loading…</p>
+        ) : !courses?.length ? (
+          <Empty offline={offline} />
         ) : active === ALL ? (
-          <AllCourses courses={courses} stats={stats} onOpen={open} />
-        ) : stat && course ? (
-          <Course key={course.remId} course={course} stat={stat} onChanged={() => load(course.remId)} />
+          <AllCourses courses={courses} records={records} onOpen={go} />
+        ) : record ? (
+          <Course key={record.id} stat={record.stat} notes={record.notes} />
         ) : (
-          <p className="loading">Reading your reviews…</p>
+          <p className="loading">Loading…</p>
         )}
         <footer className="foot">
           <Icon name="lock" />
-          Everything here is worked out inside RemNote from your own reviews, by the {engineName} engine. Nothing is sent anywhere.
+          Runs on this computer only, worked out by the {engineName} engine. Your data stays in RemNote and in the course-autopilot/data folder.
         </footer>
       </main>
     </>
@@ -201,7 +196,7 @@ function nextExam(stat: CourseStat): ExamStat | null {
   return upcoming[0] ?? withCards[0] ?? stat.exams[0] ?? null;
 }
 
-function AllCourses({ courses, stats, onOpen }: { courses: CourseRef[]; stats: Record<string, CourseStat>; onOpen: (id: string) => void }) {
+function AllCourses({ courses, records, onOpen }: { courses: CourseSummary[]; records: Record<string, CourseRecord>; onOpen: (id: string) => void }) {
   return (
     <>
       <section className="head">
@@ -210,11 +205,11 @@ function AllCourses({ courses, stats, onOpen }: { courses: CourseRef[]; stats: R
       </section>
       <div className="courses">
         {courses.map((c) => {
-          const s = stats[c.remId];
+          const s = records[c.id]?.stat;
           const e = s ? nextExam(s) : null;
           const todo = s ? s.exams.reduce((n, x) => n + x.plan.total, 0) : null;
           return (
-            <button key={c.remId} className="card course-card" onClick={() => onOpen(c.remId)}>
+            <button key={c.id} className="card course-card" onClick={() => onOpen(c.id)}>
               <h3>{c.name}</h3>
               <p className="note">{e ? `${e.name}${e.date ? ` · ${examDateLong(e.date)} · ${e.daysLeft === 0 ? 'today' : `${e.daysLeft} days left`}` : ' · no date yet'}` : s ? 'No exams yet' : 'Reading…'}</p>
               <div className="ready">
@@ -240,15 +235,13 @@ function AllCourses({ courses, stats, onOpen }: { courses: CourseRef[]; stats: R
 
 // ---------- one course ----------
 
-function Course({ course, stat, onChanged }: { course: CourseRef; stat: CourseStat; onChanged: () => void }) {
-  const plugin = usePlugin();
+function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, TopicNotes> }) {
   const exams = stat.exams.filter((e) => e.cards > 0).length ? stat.exams.filter((e) => e.cards > 0) : stat.exams;
   const soonest = nextExam(stat);
   const [examName, setExamName] = useState(soonest?.name ?? null);
   const exam = exams.find((e) => e.name === examName) ?? soonest;
   const tip = useHoverTip();
   const [practice, setPractice] = useState(false);
-  const [dateMsg, setDateMsg] = useState<string | null>(null);
 
   const series = useMemo(() => (exam ? examSeries(stat, exam.name) : []), [stat, exam?.name]);
   const examDay = exam?.date ? startOfDay(new Date(`${exam.date}T12:00:00`).getTime()) : null;
@@ -264,15 +257,9 @@ function Course({ course, stat, onChanged }: { course: CourseRef; stat: CourseSt
   const firstReal = series.find((p) => !p.future && p.readiness !== null);
   const change = firstReal && exam.readiness !== null && firstReal.day < startOfDay(stat.generatedAt) ? exam.readiness - (firstReal.readiness ?? 0) : null;
 
-  const openRem = async (remId: string) => {
-    const rem = await plugin.rem.findOne(remId);
-    if (rem) await plugin.window.openRem(rem);
-  };
-  const tutorText = async () => {
-    const ids = weakCards(stat, 10).map(({ topic }) => topic.remId);
-    return tutorPrompt(stat, exam, await readTopicNotes(plugin, ids));
-  };
-  const rewriteText = async (topic: TopicStat, card: CardStat) => rewritePrompt(stat.course, topic, card, (await readTopicNotes(plugin, [topic.remId])).get(topic.remId));
+  const noteMap = new Map(Object.entries(notes ?? {}));
+  const tutorText = () => tutorPrompt(stat, exam, noteMap);
+  const rewriteText = (topic: TopicStat, card: CardStat) => rewritePrompt(stat.course, topic, card, noteMap.get(topic.remId));
 
   return (
     <>
@@ -298,20 +285,7 @@ function Course({ course, stat, onChanged }: { course: CourseRef; stat: CourseSt
               <span>{exam.daysLeft === 0 ? 'Today' : exam.daysLeft === 1 ? 'Tomorrow' : `${exam.daysLeft} days left`}</span>
             </>
           )}
-          <label className="faint" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-            {exam.date ? 'Change date' : 'Set the exam date'}
-            <input
-              type="date"
-              className="date-input"
-              value={exam.date ?? ''}
-              onChange={async (ev) => {
-                const ok = await saveExamDate(plugin, course, exam.name, ev.target.value || null);
-                setDateMsg(ok ? 'Saved, and set in RemNote’s Exam Scheduler.' : 'Saved in Course Autopilot.');
-                onChanged();
-              }}
-            />
-          </label>
-          {dateMsg && <span className="ok">{dateMsg}</span>}
+          {!exam.date && <span className="faint">No date yet. Set it in RemNote, in the Course Autopilot sidebar.</span>}
         </div>
       </section>
 
@@ -336,10 +310,10 @@ function Course({ course, stat, onChanged }: { course: CourseRef; stat: CourseSt
             <div className="chips">
               {exam.plan.topics.length ? (
                 exam.plan.topics.slice(0, 8).map((t) => (
-                  <button key={t.remId} className="chip" onClick={() => openRem(t.remId)} title="Open in RemNote">
+                  <span key={t.remId} className="chip">
                     <span>{t.title}</span>
                     <em>{t.due + t.fresh}</em>
-                  </button>
+                  </span>
                 ))
               ) : (
                 <span className="note">Nothing due. A good day to try a practice exam.</span>
@@ -422,7 +396,7 @@ function Course({ course, stat, onChanged }: { course: CourseRef; stat: CourseSt
             </h2>
             <StatusLegend />
           </div>
-          <Topics exam={exam} before={before} at={stat.generatedAt} onShow={tip.show} onHide={tip.hide} onOpen={openRem} />
+          <Topics exam={exam} before={before} at={stat.generatedAt} onShow={tip.show} onHide={tip.hide} />
         </section>
 
         <div className="col-4 stack">
@@ -562,7 +536,7 @@ function Course({ course, stat, onChanged }: { course: CourseRef; stat: CourseSt
         </div>
       </div>
       {tip.node}
-      {practice && <PracticeDialog stat={stat} exam={exam} onClose={() => setPractice(false)} onBuilt={onChanged} />}
+      {practice && <PracticeDialog stat={stat} exam={exam} onClose={() => setPractice(false)} />}
     </>
   );
 }
@@ -577,14 +551,12 @@ function Topics({
   at,
   onShow,
   onHide,
-  onOpen,
 }: {
   exam: ExamStat;
   before: Map<string, number | null>;
   at: number;
   onShow: (el: Element, c: ReactNode) => void;
   onHide: () => void;
-  onOpen: (remId: string) => void;
 }) {
   const [sort, setSort] = useState<SortKey>('strength');
   const [open, setOpen] = useState<string | null>(null);
@@ -668,10 +640,6 @@ function Topics({
             isOpen && (
               <tr key={`${t.remId}-cards`}>
                 <td colSpan={5} className="cards-inline">
-                  <button className="btn ghost" style={{ margin: '4px 0 6px' }} onClick={() => onOpen(t.remId)}>
-                    <Icon name="external" />
-                    Open in RemNote
-                  </button>
                   <ul className="cardlist">
                     {cardsWorstFirst(t.cards).map((c) => (
                       <li key={c.cardId}>
@@ -702,61 +670,32 @@ function Topics({
 
 // ---------- practice exam ----------
 
-function PracticeDialog({ stat, exam, onClose, onBuilt }: { stat: CourseStat; exam: ExamStat; onClose: () => void; onBuilt: () => void }) {
-  const plugin = usePlugin();
-  const [text, setText] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-
+function PracticeDialog({ stat, exam, onClose }: { stat: CourseStat; exam: ExamStat; onClose: () => void }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, []);
 
-  const build = async () => {
-    setErr(null);
-    const r = parseAnyPack(text);
-    if (!r.ok) return setErr(r.errors.join('; '));
-    if (r.kind !== 'practice') return setErr('That is a course, not a practice exam. Add courses from the Course Autopilot sidebar.');
-    setBusy(true);
-    try {
-      const res = await buildPractice(plugin, { ...r.pack, course: stat.course, exam: exam.name }, () => {});
-      setDone(`${res.title} is ready: ${res.questions} questions in your ${exam.name} folder. They show up in your queue like other cards.`);
-      onBuilt();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="practice-dlg">
         <h2 id="practice-dlg">Practice exam for the {exam.name}</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Claude writes a mock exam weighted to your weakest topics. Each question becomes a card, and this page scores your first try.
+          Claude writes a mock exam weighted to your weakest topics. Each question becomes a card in RemNote, and this page scores your first try.
         </p>
         <ol>
           <li>
             <CopyBtn primary label="Copy the prompt" text={() => practicePrompt(stat, exam)} /> then paste it into your Claude project for this class.
           </li>
-          <li>Paste Claude’s reply here:</li>
+          <li>
+            In RemNote, open <b>Course Autopilot</b> (Alt+Shift+C), go to <b>Add course</b>, paste Claude’s reply in step 3 and press <b>Review and build</b>.
+          </li>
         </ol>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder='{"schema":"course-autopilot/practice-v1", …}' spellCheck={false} />
-        {err && <p className="err">{err}</p>}
-        {done && <p className="ok">{done}</p>}
-        <div className="actions" style={{ marginTop: 12 }}>
+        <div className="actions" style={{ marginTop: 16 }}>
           <button className="btn ghost" onClick={onClose}>
-            {done ? 'Close' : 'Cancel'}
+            Close
           </button>
-          {!done && (
-            <button className="btn primary" disabled={!text.trim() || busy} onClick={build}>
-              {busy ? 'Building…' : 'Build practice exam'}
-            </button>
-          )}
         </div>
       </div>
     </div>
@@ -765,25 +704,25 @@ function PracticeDialog({ stat, exam, onClose, onBuilt }: { stat: CourseStat; ex
 
 // ---------- empty ----------
 
-function Empty() {
+function Empty({ offline }: { offline?: boolean }) {
   return (
     <section className="empty">
-      <p className="eyebrow">No courses yet</p>
+      <p className="eyebrow">{offline ? 'The local server is stopped' : 'Nothing synced yet'}</p>
       <h1>Your study dashboard</h1>
       <p className="lede">Readiness for each exam, today’s plan, the topics that need work and the cards you keep missing, from your RemNote reviews.</p>
       <ol className="steps">
         <li>
           <span>
-            Open <b>Course Autopilot</b> in the right sidebar with <b>Alt+Shift+C</b> (Option+Shift+C on a Mac).
+            Keep the local server running: <code className="cmd">npm run serve</code> in the course-autopilot folder (or install the startup script).
           </span>
         </li>
         <li>
           <span>
-            In <b>Add course</b>, copy the prompt into your Claude project and paste the reply back. The plugin builds the course.
+            In RemNote, open <b>Course Autopilot</b> with <b>Alt+Shift+C</b>. It sends your stats when it opens, and again after every review session.
           </span>
         </li>
         <li>
-          <span>Review your cards as usual. This page fills in after your first session.</span>
+          <span>This page updates by itself within a few seconds.</span>
         </li>
       </ol>
     </section>

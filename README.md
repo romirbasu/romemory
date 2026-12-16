@@ -11,7 +11,7 @@ shows how ready you are for each exam, and feeds your progress back to Claude.
   **Summary**, **From Claude** (what your project knows about you), **My Notes** (left empty for you)
   and **Flashcards**, as real RemNote cards: basic, two-way, concept, cloze and multi-line.
   Exam dates also go into RemNote's Exam Scheduler. Building again is safe: it only fills in what's missing.
-- **Dashboard** (a large popup inside RemNote). For each exam:
+- **Dashboard** (a website on your own computer, `http://localhost:8080/dashboard/`). For each exam:
   - **Readiness:** the share of cards you'd likely remember now, from a memory model that replays your answers
   - **Exam-day projection:** if you stop now, and if you keep to the plan
   - **Today's plan:** cards and minutes, weakest topics first, paced so every card is seen before the exam
@@ -28,6 +28,7 @@ shows how ready you are for each exam, and feeds your progress back to Claude.
 Once it's approved in RemNote's plugin store: **Settings → Plugins → Explore**, search for
 *Course Autopilot*, or open https://www.remnote.com/plugins/course_autopilot. Nothing else is needed.
 
+The dashboard website always needs the local server below, which also serves the plugin until it's in the store.
 Until then, run it from this folder (Windows, macOS or Linux). Install [Node.js](https://nodejs.org) 18 or later first.
 
 ```powershell
@@ -39,6 +40,7 @@ npm run serve
 ```
 
 Then in RemNote: **Settings → Plugins → Build → Develop from localhost**, and enter `http://localhost:8080`.
+The dashboard is at **http://localhost:8080/dashboard/**; bookmark it.
 
 `npm run serve` has to keep running for RemNote to load the plugin. To start it automatically, hidden,
 every time you sign in:
@@ -53,8 +55,9 @@ After you change the plugin, run `npm run build` again and reload RemNote (Ctrl+
 
 1. Open the sidebar with **Alt+Shift+C** (Option+Shift+C on a Mac), or the command **Course Autopilot: Open**.
 2. **Add course**, follow the three steps. A big course comes in parts of up to 12 topics.
-3. Review your cards as usual. Open the dashboard with **Alt+Shift+D** (Option+Shift+D on a Mac),
-   **Open dashboard** in the sidebar, or the command **Course Autopilot: Open dashboard**.
+3. Review your cards as usual. Open the dashboard in your browser with **Open dashboard** in the
+   sidebar, **Alt+Shift+D** (Option+Shift+D on a Mac), or the bookmark. The plugin sends it fresh
+   stats when RemNote starts, when you open the sidebar, and after every review session.
 4. Optional, **Link Claude** (in the sidebar):
    - Copy the project instructions into your Claude project on claude.ai.
    - In the RemNote desktop app, turn on **Settings → Desktop App → MCP Server** (Read and write) and
@@ -63,9 +66,11 @@ After you change the plugin, run `npm run build` again and reload RemNote (Ctrl+
 
 ## Privacy
 
-The plugin makes no network requests. It only reads and writes inside your `Courses` folder and reads
-the `Course Autopilot Inbox` doc. Its permissions are limited to those two places. Your course and
-review data stay in your RemNote. Claude only sees what you paste into it, or what you let it read
+The plugin only reads and writes inside your `Courses` folder and reads the `Course Autopilot Inbox` doc;
+its permissions are limited to those two places. Its only network request goes to the local server on
+your own computer (`http://localhost:8080/api/sync`), which saves your stats in `data/store.json` and
+listens only on this computer. Other websites can't read them: the server only answers reads from its
+own dashboard page. Nothing is uploaded anywhere. Claude only sees what you paste into it, or what you let it read
 through RemNote's own connector.
 
 ## C++ engine
@@ -124,7 +129,7 @@ New files in `src/widgets/` need a dev-server restart.
 
 Layout:
 
-- `src/widgets/`: the sidebar (`course_autopilot.tsx`), the dashboard pane (`dashboard.tsx`), and the plugin entry (`index.tsx`).
+- `src/widgets/`: the sidebar (`course_autopilot.tsx`) and the plugin entry (`index.tsx`).
 - `cpp/`: the C++ engine (WebAssembly): scoring, the memory model, the plan, the readiness replay.
 - `src/lib/`: the logic, with no UI.
   - `engine.ts`: picks the C++ engine or the TypeScript fallback
@@ -135,7 +140,9 @@ Layout:
   - `tracker.ts`: reading reviews
   - `coursePack.ts`: the Course Pack and Practice Pack formats
   - `prompts.ts`: everything copied to Claude
-- `src/dashboard/`: the dashboard page (design brief in `DESIGN.md`).
+- `src/dashboard/` + `src/web/`: the dashboard website (design brief in `DESIGN.md`), built by
+  `webpack.web.config.js` into `dist-web/`.
+- `scripts/serve-plugin.mjs`: the local server (plugin files, the dashboard, and the sync API).
 - `claude/`: the prompts, readable on GitHub. `npm run prompts` rewrites them from `prompts.ts`, and a test fails if they drift.
 - `sample/`: test packs. `test-pack-all-card-types.json` builds a small throwaway course with every card type.
 
@@ -143,4 +150,4 @@ Build notes and the SDK calls checked against plugins.remnote.com are in [NOTES.
 Store submission notes are in [SUBMISSION.md](SUBMISSION.md).
 
 Built on RemNote's [React plugin template](https://github.com/remnoteio/remnote-plugin-template-react) (MIT).
-Source Serif 4 is bundled under the SIL Open Font License (`public/fonts/OFL.txt`).
+Source Serif 4 is bundled under the SIL Open Font License (`assets/fonts/OFL.txt`).

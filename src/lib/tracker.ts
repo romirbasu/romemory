@@ -2,6 +2,7 @@ import type { PluginRem, RNPlugin } from '@remnote/plugin-sdk';
 import { analyzeCourse, buildReport, type CardSnapshot, type CourseStat, type TopicSnapshot } from './analysis';
 import { ROOT_FOLDER } from './build';
 import { getExamDates, getExamFolderIds, readSchedulerDate, setExamDates, writeSchedulerDate } from './examDates';
+import { syncCourses } from './sync';
 
 /**
  * Knowledge Tracker: reads the review history of every card in Courses/<course>/<exam>/<topic>.
@@ -147,15 +148,19 @@ export async function writeProgressDoc(plugin: RNPlugin, course: CourseRef, stat
 
 let running: Promise<void> | null = null;
 
-/** Rescan every course and rewrite its Study Progress doc. One run at a time. */
+/** Rescan every course, rewrite its Study Progress doc, and send it to the dashboard. One run at a time. */
 export function refreshAllProgress(plugin: RNPlugin): Promise<void> {
   if (running) return running;
   running = (async () => {
     try {
+      const items: { course: CourseRef; stat: CourseStat }[] = [];
       for (const course of await listCourses(plugin)) {
         const stat = await scanCourse(plugin, course);
+        items.push({ course, stat });
         if (stat.topics.some((t) => t.cards.length)) await writeProgressDoc(plugin, course, stat);
       }
+      // The dashboard website; a server that isn't running only records a failed sync.
+      if (items.length) await syncCourses(plugin, items);
       await plugin.storage.setSession(LAST_SCAN_KEY, Date.now());
     } finally {
       running = null;

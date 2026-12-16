@@ -3,15 +3,19 @@ import { usePlugin } from '@remnote/plugin-sdk';
 import { buildReport, pct, reportToText, weakCards, type CourseStat } from '../lib/analysis';
 import { readTopicNotes } from '../lib/notes';
 import { CLAUDE_URL, tutorPrompt } from '../lib/prompts';
+import { DASHBOARD_URL, getSyncStatus, syncCourses, type SyncStatus } from '../lib/sync';
 import { listCourses, saveExamDate, scanCourse, writeProgressDoc, type CourseRef } from '../lib/tracker';
 import { Button, CopyButton, LinkButton } from './ui';
 
 /**
  * The sidebar's Dashboard tab: a summary of one course, exam dates, and the Claude hand-off.
- * The full dashboard opens in a RemNote pane.
+ * The full dashboard is a website on the local server (http://localhost:8080/dashboard/).
  */
 
-export const DASHBOARD_WIDGET = 'dashboard';
+const ago = (ms: number) => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(ms).toLocaleDateString();
+};
 
 export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
   const plugin = usePlugin();
@@ -22,6 +26,7 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [sync, setSync] = useState<SyncStatus | null>(null);
   const course = courses?.find((c) => c.remId === courseId) ?? null;
 
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -44,13 +49,21 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
     setTutor(tutorPrompt(s, soon, notes));
   };
 
+  const syncAll = async (cs: CourseRef[]) => {
+    const items = [];
+    for (const c of cs) items.push({ course: c, stat: await scanCourse(plugin, c) });
+    setSync(await syncCourses(plugin, items));
+  };
+
   useEffect(() => {
+    getSyncStatus(plugin).then((s) => setSync(s ?? null));
     run('Reading your reviews…', async () => {
       const cs = await listCourses(plugin);
       setCourses(cs);
       if (!cs.length) return;
       setCourseId(cs[0].remId);
       await read(cs[0]);
+      await syncAll(cs); // opening the sidebar brings the dashboard up to date
     });
   }, []);
 
@@ -115,10 +128,20 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
       {busy && <p className="ca-muted">{busy}</p>}
 
       <div className="ca-row" style={{ marginTop: 8 }}>
-        <Button icon="chart" variant="primary" block onClick={() => plugin.widget.openPopup(DASHBOARD_WIDGET, undefined, true)}>
+        <LinkButton href={DASHBOARD_URL} icon="chart" variant="primary">
           Open dashboard
+        </LinkButton>
+        <Button icon="refresh" disabled={!!busy || !courses?.length} onClick={() => courses && run('Syncing…', () => syncAll(courses))}>
+          Sync now
         </Button>
       </div>
+      <p className={sync && !sync.ok ? 'ca-err' : 'ca-muted'} style={{ margin: '4px 0 0' }}>
+        {!sync
+          ? 'The dashboard opens in your browser and updates after every review session.'
+          : sync.ok
+            ? `Dashboard updated ${ago(sync.at)}.`
+            : `${sync.error} Start it with "npm run serve" in the course-autopilot folder.`}
+      </p>
 
       {stat && stat.exams.length > 0 && course && (
         <>

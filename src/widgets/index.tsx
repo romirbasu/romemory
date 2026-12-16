@@ -1,6 +1,7 @@
 import { AppEvents, declareIndexPlugin, type ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
 import { loadEngine } from '../lib/engine';
 import { removeWidgetPanes } from '../lib/panes';
+import { DASHBOARD_URL } from '../lib/sync';
 import { refreshAllProgress } from '../lib/tracker';
 import '../style.css';
 import '../index.css';
@@ -14,11 +15,6 @@ async function onActivate(plugin: ReactRNPlugin) {
   await plugin.app.registerWidget('course_autopilot', WidgetLocation.RightSidebar, {
     dimensions: { height: 'auto', width: '100%' },
     widgetTabTitle: 'Course Autopilot',
-  });
-  // The full study dashboard, opened as a popup. Not a pane: RemNote can't read its window layout
-  // back once it contains a plugin pane (see lib/panes.ts).
-  await plugin.app.registerWidget('dashboard', WidgetLocation.Popup, {
-    dimensions: { height: 'auto', width: 1100 },
   });
   // Repair layouts broken by 0.1.0, which opened the dashboard as a pane.
   const removed = await removeWidgetPanes(plugin);
@@ -37,11 +33,16 @@ async function onActivate(plugin: ReactRNPlugin) {
   await plugin.app.registerCommand({
     id: 'open-course-dashboard',
     name: 'Course Autopilot: Open dashboard',
-    description: 'Readiness, today’s plan, weak topics and practice exams.',
-    keywords: 'course autopilot dashboard readiness study plan',
+    description: 'Open the study dashboard in your browser: readiness, today’s plan, weak topics, practice exams.',
+    keywords: 'course autopilot dashboard readiness study plan browser',
     keyboardShortcut: 'opt+shift+d', // Alt+Shift+D on Windows, Option+Shift+D on Mac
     action: async () => {
-      await plugin.widget.openPopup('dashboard', undefined, true);
+      // The plugin's iframe may not be allowed to open a tab without a click; then use the sidebar's link.
+      const tab = window.open(DASHBOARD_URL, '_blank', 'noopener');
+      if (!tab) {
+        await plugin.window.openWidgetInRightSidebar('course_autopilot');
+        await plugin.app.toast('Click “Open dashboard” in the Course Autopilot sidebar.');
+      }
     },
   });
 
@@ -73,6 +74,8 @@ async function onActivate(plugin: ReactRNPlugin) {
   };
   plugin.event.addListener(AppEvents.QueueCompleteCard, undefined, () => refreshSoon(60_000));
   plugin.event.addListener(AppEvents.QueueExit, undefined, () => refreshSoon(2_000));
+  // Bring the dashboard up to date when RemNote starts.
+  refreshSoon(5_000);
 }
 
 async function onDeactivate(_: ReactRNPlugin) {}

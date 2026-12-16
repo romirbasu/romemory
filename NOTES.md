@@ -75,6 +75,24 @@ The first live run crashed RemNote's window layout, flooding it with "Cannot par
   Covered by `panes.test.ts`.
 - **Rule:** never use `openWidgetInPane` in this plugin.
 
+### Dashboard moved to the browser (2026-12-16)
+After the popup worked, The author preferred the dashboard in a browser tab: room to scroll, and RemNote stays light.
+- **RemNote:** the plugin keeps the sidebar. `refreshAllProgress` (start-up, after review sessions) and
+  opening the sidebar post each course's `CourseStat`, plus topic notes for the Claude prompts, to
+  `POST /api/sync` (`src/lib/sync.ts`, schema `course-autopilot/sync-v2`).
+- **Local server** (`scripts/serve-plugin.mjs`):
+  - serves the plugin at `/` and the website at `/dashboard/` (`dist-web/`, from `webpack.web.config.js`)
+  - stores stats in `data/store.json`
+  - `/api/sync` and the plugin files send open CORS; `GET /api/courses` sends none, so other sites
+    can't read the stats
+- **Website:** a plain web page, no SDK. It polls every 5 s, loads the C++ engine from `/engine/`, and
+  follows the system's light/dark setting. Exam dates and building practice exams stay in RemNote.
+- **Alt+Shift+D** tries `window.open`; if the iframe isn't allowed to open tabs, it opens the sidebar,
+  which has the link.
+- **Checked here:** null-origin preflight and post, a cross-origin read gets no CORS header, a bad
+  payload is rejected, path traversal gets a 404, and the website renders with no console errors and
+  scrolls. The C++ engine runs in the browser. All of this used throwaway data on another port.
+
 ### Live test (to run in RemNote desktop)
 
 Not yet run on the new build. Each check:

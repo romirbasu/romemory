@@ -1,6 +1,5 @@
-# Starts the Course Autopilot plugin server (http://localhost:8080) every time you sign in to Windows,
-# hidden, so RemNote keeps the plugin without a terminal. Only needed until the plugin is installed
-# from RemNote's plugin store.
+# Starts the Course Autopilot local server every time you sign in to Windows, hidden: the plugin for
+# RemNote (http://localhost:8080) and the dashboard website (http://localhost:8080/dashboard/).
 #
 # Run from the course-autopilot folder, after "npm run build":
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\install-startup.ps1
@@ -23,7 +22,7 @@ $shortcut.TargetPath = Join-Path $env:WINDIR 'System32\conhost.exe'
 $shortcut.Arguments = "--headless `"$node`" `"$server`""
 $shortcut.WorkingDirectory = $repo
 $shortcut.WindowStyle = 7
-$shortcut.Description = 'Serves the Course Autopilot RemNote plugin on http://localhost:8080'
+$shortcut.Description = 'Course Autopilot: plugin and dashboard on http://localhost:8080'
 $shortcut.Save()
 Write-Host "Added to Startup: $link"
 
@@ -33,5 +32,5 @@ if ($busy) {
   Write-Host 'Port 8080 is already in use, so not starting a second copy now.'
 } else {
   Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $repo -WindowStyle Hidden
-  Write-Host 'Started. In RemNote: Settings > Plugins > Build > Develop from localhost > http://localhost:8080'
+  Write-Host 'Started. Dashboard: http://localhost:8080/dashboard/  (RemNote plugin: http://localhost:8080)'
 }
