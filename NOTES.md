@@ -1,5 +1,62 @@
 # Course Autopilot: build notes
 
+## Overhaul (2026-12-16), branch `overhaul/in-remnote-dashboard`
+
+What changed, and why:
+- **The dashboard moved into RemNote.** It's a `WidgetLocation.Pane` widget (`src/widgets/dashboard.tsx`),
+  opened with `plugin.window.openWidgetInPane('dashboard')`. The Node server, the Vite website, the
+  sync code and the macOS login item are gone, so there's nothing to keep running and it works on
+  Windows, macOS and RemNote web. The charts were ported as they were (`src/dashboard/`), and the
+  stylesheet is imported as text (`?raw`) and rendered in a `<style>` tag. The theme follows RemNote's
+  (`--rn-clr-background-primary` luminance or a `dark` class), and Source Serif 4 is bundled in `public/fonts`.
+- **Readiness uses a memory model** (`src/lib/memory.ts`, FSRS-5 default weights). Each card's answers
+  are replayed to estimate recall now, on exam day if the student stops, and on exam day if they review
+  whenever recall drops to 90%. Topic strength is mean card recall (unreviewed cards count 0); exam
+  readiness is mean topic strength. The card statuses (weak, shaky, solid) are unchanged.
+- **Today's plan** (`src/lib/plan.ts`): reviews due today, plus `ceil(new / daysLeft)` new cards, weakest
+  topics first, at about 10 s per card. With no exam date it's 15 new cards a day.
+- **Card types:** basic, both, concept (`setType(SetRemType.CONCEPT)`), cloze (plain text plus
+  `richText.applyTextFormatToRange(…, 'cloze')`), and multiline (`addPowerup(MultiLineCard)` plus
+  children with `setIsCardItem(true)`). Old packs still parse.
+- **Problem cards:** ≥4 lapses or ≥3 wrong in a row. They're listed in the dashboard and in Study
+  Progress, with a rewrite prompt.
+- **Practice exams:** Practice Packs (`course-autopilot/practice-v1`) are built as
+  `<exam>/Practice exam <n>`. The tracker treats them as non-topics and reports the first-try score.
+- **Tutor session:** the prompt includes readiness, today's plan, the 10 most-missed cards, and their
+  topics' Summary and From Claude text (`src/lib/notes.ts`).
+- **Exam dates** are also written to RemNote's Exam Scheduler: Deck powerup, `ExamSchedulerDate` slot,
+  in `src/lib/examDates.ts`. A date set in RemNote's own UI wins over the plugin's copy.
+- **Fixes:**
+  - Study Progress is updated in place instead of deleted and rebuilt.
+  - Exam folders are recognised by `isFolder()` or by the ids the builder records (`exam-folder-ids`),
+    so a student's own doc in a course folder isn't read as an exam.
+  - Card reads run in parallel.
+  - The spike widget, the start-up toast and the auto-open are gone.
+- **Permissions** narrowed to `DescendantsOfName "Courses"` (ReadCreateModifyDelete) and
+  `DescendantsOfName "Course Autopilot Inbox"` (Read). The manifest key is `remName`, not `name`.
+- **Tests:** `npm test` (vitest) covers scoring, the memory model, the plan, Course Pack parsing, the
+  prompts, and the dashboard's derived series. A test checks `claude/*.md` against `prompts.ts`.
+- **Running locally without the store:** `npm run serve` (`scripts/serve-plugin.mjs`, no dependencies)
+  serves `dist/` on :8080 with the CORS and private-network headers. There are startup scripts for
+  Windows (`scripts/windows/*.ps1`) and macOS (`scripts/macos/*.plist`).
+
+### Live test (to run in RemNote desktop)
+
+Not yet run on the new build. Each check:
+1. **Scopes:** the plugin loads with the narrowed scopes, and it can create a missing top-level
+   `Courses`. If it can't, go back to `All` and say why in SUBMISSION.md.
+2. **Card types:** building `sample/test-pack-all-card-types.json` makes every card type correctly.
+   Cloze through `applyTextFormatToRange` and multiline through the `w` powerup are unverified.
+3. **Exam date:** set by hand in RemNote's Exam Scheduler on the test exam folder, then
+   **Course Autopilot (dev): Probe exam fields** shows the slot format. Then check whether
+   `writeSchedulerDate` gets picked up. The current guess writes the epoch-ms string. Remove the probe
+   command afterwards; if it doesn't work, write `API_REQUESTS.md`.
+4. **Dashboard pane:** opens, follows light and dark mode, loads the font, refreshes after a review session.
+5. **Study Progress:** updates in place after a review session.
+6. **Scan speed** on the real a real course course (31 topics, 206 cards).
+
+## Earlier notes
+
 Status as of 2026-12-15. The dev plugin loads in the RemNote desktop app. The create and network spikes ran (results below); the exam-date spike hasn't run yet.
 
 ## Runtime results (RemNote desktop, SDK 0.0.46)

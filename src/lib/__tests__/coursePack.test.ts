@@ -14,6 +14,12 @@ describe('Course Pack', () => {
     if (r.ok) expect(r.pack.topics[0].flashcards[0].type).toBe('basic');
   });
 
+  it('parses the all-card-types test pack', () => {
+    const raw = readFileSync(join(__dirname, '../../../sample/test-pack-all-card-types.json'), 'utf8');
+    const r = parseCoursePack(raw);
+    expect(r.ok && r.pack.topics.flatMap((t) => t.flashcards.map((c) => c.type))).toEqual(['basic', 'cloze', 'concept', 'cloze', 'multiline', 'both', 'basic']);
+  });
+
   it('accepts every card type', () => {
     const r = parseCoursePack(
       pack([

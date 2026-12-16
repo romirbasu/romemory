@@ -1,6 +1,6 @@
-# Render Blueprint: hosts the built plugin (the dist/ folder) as a static site, so RemNote can
-# load it from a URL instead of the dev server on a laptop.
-# In RemNote: Settings → Plugins → Build → Develop from localhost → enter this site's URL.
+# Render Blueprint: publishes the built plugin (the dist/ folder) as a static site, a public copy of
+# the build. RemNote's "Develop from localhost" only accepts http://localhost addresses, so it can't
+# load the plugin from here; use `npm run serve` locally until the plugin is in RemNote's store.
 services:
   - type: web
     name: course-autopilot
