@@ -54,3 +54,9 @@ npm run build   # creates PluginZip.zip to upload to RemNote
 ```
 
 Built on RemNote's [React plugin template](https://github.com/remnoteio/remnote-plugin-template-react) (MIT).
+
+## Hosting (no dev server)
+
+`render.yaml` deploys the built plugin to Render as a static site (free). After it's deployed, point
+RemNote's **Develop from localhost** at the site's URL instead of `http://localhost:8080`. Every push
+to `main` redeploys, and a RemNote reload picks up the new version.
