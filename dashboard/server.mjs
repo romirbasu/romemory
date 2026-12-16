@@ -120,7 +120,14 @@ async function serveStatic(req, res, pathname) {
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
   } catch {
-    file = join(DIST, 'index.html'); // single-page app fallback
+    // Single-page app fallback for page routes only; a missing file (say, a RemNote plugin pointed
+    // here by mistake asking for /manifest.json) gets a plain 404.
+    if (extname(safe)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found. This is the Course Autopilot dashboard, not the plugin.');
+      return;
+    }
+    file = join(DIST, 'index.html');
   }
   try {
     const data = await readFile(file);
