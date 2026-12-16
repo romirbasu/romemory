@@ -771,7 +771,7 @@ function Empty() {
       <ol className="steps">
         <li>
           <span>
-            Open <b>Course Autopilot</b> in the right sidebar (command palette: “Course Autopilot: Open”).
+            Open <b>Course Autopilot</b> in the right sidebar with <b>Alt+Shift+C</b> (Option+Shift+C on a Mac).
           </span>
         </li>
         <li>

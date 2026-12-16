@@ -51,10 +51,10 @@ After you change the plugin, run `npm run build` again and reload RemNote (Ctrl+
 
 ## Using it
 
-1. Open the sidebar: command palette (Ctrl+K / Cmd+K) → **Course Autopilot: Open**.
+1. Open the sidebar with **Alt+Shift+C** (Option+Shift+C on a Mac), or the command **Course Autopilot: Open**.
 2. **Add course**, follow the three steps. A big course comes in parts of up to 12 topics.
-3. Review your cards as usual. Open the dashboard with **Open dashboard** in the sidebar, or the
-   command **Course Autopilot: Open dashboard**.
+3. Review your cards as usual. Open the dashboard with **Alt+Shift+D** (Option+Shift+D on a Mac),
+   **Open dashboard** in the sidebar, or the command **Course Autopilot: Open dashboard**.
 4. Optional, **Link Claude** (in the sidebar):
    - Copy the project instructions into your Claude project on claude.ai.
    - In the RemNote desktop app, turn on **Settings → Desktop App → MCP Server** (Read and write) and

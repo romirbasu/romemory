@@ -22,6 +22,9 @@ async function onActivate(plugin: ReactRNPlugin) {
   await plugin.app.registerCommand({
     id: 'open-course-autopilot',
     name: 'Course Autopilot: Open',
+    description: 'Open the Course Autopilot sidebar: add a course, exam dates, Claude.',
+    keywords: 'course autopilot sidebar claude exam',
+    keyboardShortcut: 'opt+shift+c', // Alt+Shift+C on Windows, Option+Shift+C on Mac
     action: async () => {
       await plugin.window.openWidgetInRightSidebar('course_autopilot');
     },
@@ -29,6 +32,9 @@ async function onActivate(plugin: ReactRNPlugin) {
   await plugin.app.registerCommand({
     id: 'open-course-dashboard',
     name: 'Course Autopilot: Open dashboard',
+    description: 'Readiness, today’s plan, weak topics and practice exams.',
+    keywords: 'course autopilot dashboard readiness study plan',
+    keyboardShortcut: 'opt+shift+d', // Alt+Shift+D on Windows, Option+Shift+D on Mac
     action: async () => {
       await plugin.window.openWidgetInPane('dashboard');
     },
