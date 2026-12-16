@@ -47,6 +47,13 @@ Then open http://localhost:4000. In RemNote, open Course Autopilot's **Dashboard
 when you open it and after every review session. If your RemNote can't reach the dashboard, use
 **Sync not working? → Copy data for the dashboard** in the plugin and **Paste data** on the website.
 
+To keep it running without a terminal, a macOS login item can start it:
+`~/Library/LaunchAgents/com.courseautopilot.dashboard.plist` (runs `node dashboard/server.mjs` at login and
+restarts it if it stops; logs to `dashboard/data/server.log`). Turn it off with
+`launchctl bootout gui/$(id -u)/com.courseautopilot.dashboard`. After changing the website, run
+`npm run build` in `dashboard/`; after changing `server.mjs`, run
+`launchctl kickstart -k gui/$(id -u)/com.courseautopilot.dashboard`.
+
 `npm run demo` adds a made-up course to try the page; `npm run demo -- --remove` deletes it.
 `npm run dev` serves the website with hot reload on :5173 (keep `npm run server` running for the API).
 
