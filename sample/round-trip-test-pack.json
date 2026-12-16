@@ -1,0 +1,31 @@
+{
+  "schema": "course-autopilot/v1",
+  "course": "ROUND TRIP TEST (delete me)",
+  "term": "Spring 2027",
+  "topics": [
+    {
+      "id": "12.5",
+      "title": "Lines and Planes in Space",
+      "week": 3,
+      "date_covered": "2027-02-10",
+      "summary": "A line is r(t) = r0 + t·v; a plane is n·(r − r0) = 0. Math: $\\vec{n} \\cdot \\vec{v} = 0$ means parallel.",
+      "from_claude": "From lecture: \"use the cross product\" for the normal.\nSecond line with >> and << and {{braces}} and :: to stress-test flashcard syntax.",
+      "flashcards": [
+        { "front": "Vector equation of a line", "back": "r(t) = r0 + t·v" },
+        { "front": "Normal vector of a plane", "back": "Perpendicular to every vector in the plane" }
+      ],
+      "starter": false
+    },
+    {
+      "id": "12.6",
+      "title": "Cylinders and Quadric Surfaces",
+      "week": 3,
+      "date_covered": null,
+      "summary": "Starter summary generated from the title only.",
+      "from_claude": "",
+      "flashcards": [{ "front": "x²/a² + y²/b² + z²/c² = 1 is a…", "back": "Ellipsoid" }],
+      "starter": true
+    }
+  ],
+  "exams": [{ "name": "Midterm 1", "date": "2027-03-04", "topic_ids": ["12.5", "12.6"] }]
+}

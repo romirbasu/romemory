@@ -1,0 +1,200 @@
+# Course Autopilot: build notes
+
+Status as of 2026-12-15. The dev plugin loads in the RemNote desktop app. The create and network spikes ran (results below); the exam-date spike hasn't run yet.
+
+## Runtime results (RemNote desktop, SDK 0.0.46)
+
+- **Folders work:** `setIsFolder(true)` succeeds and `isFolder()` returns `true`, so the types-only call is real. `Courses / Spike Course / Midterm 1` were all created as folders.
+- **Documents work:** `setIsDocument(true)` → `isDocument() = true`.
+- **Flashcards (updated after the round-trip test):** both routes make real cards. In the RemNote UI the `setBackText` Rem shows as a card (→), and `Midterm 1` shows "2 Due". So the 0 from `getCards()` straight after `setBackText` was timing: cards are generated asynchronously. Never use `getCards()` immediately after creating a card to count cards. Originally: a `createSingleRemWithMarkdown('front >> back', parentId)` Rem had **1 card** right away. A `setText` + `setBackText` Rem had **0 cards** when `getCards()` was called straight after. That may mean cards are generated lazily, or setBackText alone isn't enough; unconfirmed. **Decision: create cards with the markdown `>>` route** (one call per card).
+- Default practice direction is `forward`.
+- **Speed:** 11 Rem in **143 ms**, far under the documented throttle. A full course will be well inside the 30-second budget.
+- **Network: the sandbox can reach Claude.** `fetch('https://api.anthropic.com/v1/messages')` from the sandboxed iframe (`requestNative: false`), with `anthropic-dangerous-direct-browser-access: true` and no key, returned **HTTP 401**. So CORS and the sandbox both allow it, and **we don't need native mode**.
+
+
+## Setup
+
+- Cloned `remnoteio/remnote-plugin-template-react` into `./course-autopilot`. Its `origin` still points at the template repo, so it needs our own remote before shipping.
+- **The template's lockfile pins `@remnote/plugin-sdk` 0.0.14**, even though `package.json` says `latest`. I upgraded it to **0.0.46**, the latest on npm (published 2024-08).
+- npm 11 blocks install scripts by default. I approved `esbuild` (`npm install-scripts approve esbuild`), because the build can't run without it.
+- The template's webpack config copies a `README.md` that the template doesn't include, so the dev build fails. I added a stub README.
+- Manifest: id `course_autopilot`, `requestNative: false`, scope `All / ReadCreateModifyDelete` for the spikes. Narrowing it is listed under open questions.
+- `npm run dev` serves on http://localhost:8080. `npx tsc --noEmit` passes.
+
+## Loading the dev plugin
+
+You load it from Settings → Plugins → Build → **Develop from localhost** → `http://localhost:8080`, as the Quick Start says.
+
+**The real blocker: an empty `repoUrl` makes the manifest invalid.** RemNote validates the manifest and rejects `"repoUrl": ""` with "Invalid url" / "URL must start with http:// or https://". When the manifest fails to load, RemNote opens the manifest URL in a new tab "for debugging". **The template ships with an empty `repoUrl`, so it fails to load as-is.** I set a placeholder, `https://github.com/your-github-username/course-autopilot`, which needs replacing with the real repo when we ship. `npx remnote-plugin validate` now passes.
+- The docs' manifest table says `repoUrl` is required only "if your plugin uses JS", which is every React plugin. The Quick Start instead says to run `npx remnote-plugin init`, which fills it in. I skipped that step.
+- Separately, in the Claude app's built-in browser (Chrome 156), `fetch('http://localhost:8080/manifest.json')` from remnote.com throws `Failed to fetch`. That's Chrome's Local Network Access permission, which the embedded pane never prompts for. So use the RemNote desktop app or regular Chrome, not the built-in browser.
+- The dev server returned 404 to `OPTIONS` preflights. `webpack.config.js` now answers them with 204 and sends `Access-Control-Allow-Private-Network: true`. That's harmless and helps Chrome's private-network checks.
+
+## SDK calls: verified against plugins.remnote.com
+
+The docs' API reference and CHANGELOG **stop at SDK 0.0.39**, but we're on 0.0.46. "Docs" below means plugins.remnote.com. "Types only" means the call exists in the 0.0.46 `.d.ts` files but has no doc page.
+
+| Need | Call | Source |
+|---|---|---|
+| Register widget | `plugin.app.registerWidget(name, WidgetLocation.RightSidebar, {dimensions})` | Docs: /advanced/widgets, AppNamespace |
+| Toast | `plugin.app.toast(msg)` | Docs: AppNamespace |
+| Settings (API key, model) | `plugin.settings.registerStringSetting({id,title,defaultValue})` and `getSetting(id)` | Docs: /advanced/settings |
+| Storage | `plugin.storage.getSynced/setSynced` and `useSyncedStorageState` | Docs: /advanced/storage |
+| Create Rem | `plugin.rem.createRem()` creates a top-level Rem under `All` scope | Docs: /advanced/rem_api, /advanced/permissions |
+| Find Rem | `plugin.rem.findByName(richText, parentId \| null)`, `findOne(id)` | Docs: RemNamespace |
+| Markdown | `plugin.rem.createSingleRemWithMarkdown(md, parentId?)`, `createTreeWithMarkdown(md, parentId?)` | Docs: RemNamespace |
+| Text / parent | `rem.setText(richText)`, `rem.setParent(parent, pos?)` | Docs: /advanced/rem_api, Rem |
+| Document | `rem.setIsDocument(true)`, `rem.isDocument()` | Docs: Rem |
+| **Folder** | `rem.setIsFolder(true)`, `rem.isFolder()` | **Types only (0.0.46)**. The spike falls back to `setIsDocument` if it's missing at runtime |
+| Headers | `rem.setFontSize('H2')` | Docs: Rem |
+| Flashcard | `rem.setText(front)` + `rem.setBackText(back)`. Cards are generated automatically | Docs: /advanced/rem_api "Flashcards", tutorial step 5 |
+| Card direction | `rem.setPracticeDirection('forward'\|'backward'\|'both'\|'none')` | Docs: Rem. **The rem_api guide names `setEnableForward/BackwardPractice`, which don't exist in the API reference or types** |
+| Count cards | `rem.getCards()` | Docs: /advanced/rem_api |
+| Tags / metadata | `rem.addTag(tag)`, `rem.setTagPropertyValue(propId, value)`, powerups through `plugin.app.registerPowerup` | Docs: Rem, /advanced/powerups |
+| Open a doc | `plugin.window.openRem(rem)` | Docs: WindowNamespace |
+| Batch writes | `plugin.app.transaction(fn)` | Docs: AppNamespace (worth trying for build speed) |
+
+Other details from the docs:
+- **Rate limit:** creating 1,000 Rem takes about 25 s (/advanced/rem_api). A 30-topic course at roughly 8 Rem per topic is about 240 Rem, or about 6 s. That fits the 30-second promise.
+- The docs name the class `Rem`, but the package exports the type as **`PluginRem`** (`import { type PluginRem as Rem }`).
+- In the manifest docs, the example uses scope type `"Plugin"`, while the permissions page calls it `"Powerup"`. They're inconsistent.
+- Reading a Rem outside the plugin's scope silently returns `undefined`.
+
+## Spike: exam dates (open question)
+
+- **The Exam Scheduler isn't documented anywhere on plugins.remnote.com.** The docs only list `BuiltInPowerupCodes.Deck = "de"`. The SchedulerNamespace has just `registerCustomScheduler`.
+- The SDK 0.0.46 types declare slots on the Deck powerup: `ExamSchedulerDate`, `ExamConfig`, `SavedExamInfo`, `ExamSchedulerCollection`, `ExamSchedulerDesiredStability`, `ExamSchedulerMax{New,Total}CardsPerDay`, `RetrievabilityPeriodStartDate`, `ConsolidationPeriodStartDate` and others.
+- In principle, `rem.addPowerup(BuiltInPowerupCodes.Deck)` plus `rem.setPowerupProperty(BuiltInPowerupCodes.Deck, 'ExamSchedulerDate', [value])` could set the date. But **the value format is unknown and undocumented**, and `ExamConfig` and `SavedExamInfo` suggest the real feature keeps more state.
+- Plan, using the widget's buttons:
+  1. Set an exam date by hand on a test folder in the RemNote UI.
+  2. Open it, then click **"2. Read exam fields of open Rem"**. This logs every `de.*` slot, so we learn the format.
+  3. Click **"3. Try setting exam date"** on the spike's `Midterm 1` folder, then check whether RemNote's Exam Scheduler UI picks it up.
+- If step 3 fails or only half works, fall back to a dashboard instruction ("Set exam date: Mar 4") and add an entry to `API_REQUESTS.md`. That entry is the pitch talking point: "a documented `rem.setExamDate()`".
+
+## Spike: network to api.anthropic.com (open question)
+
+- The docs say sandboxed plugins run in an iframe and should "work identically" to native ones. They don't say whether `fetch` to third-party hosts is allowed. The in-depth tutorial's dictionary plugin calls `fetch`, but its manifest sets `requestNative: true`.
+- The Anthropic API supports browser CORS when the request carries the `anthropic-dangerous-direct-browser-access: true` header.
+- Button **"4. Network to api.anthropic.com"** sends a request with no key. HTTP 401 means the sandbox can reach the API, so we stay sandboxed. A thrown error means we try `requestNative: true`.
+
+## Spike: create folder + doc + card (ran, see Runtime results)
+
+Button **"1. Create folder + doc + card"** builds:
+`Courses / Spike Course (delete me) / Midterm 1 / 12.5 Lines and Planes in Space` (a document) with `Summary` (H2) and its text, `My Notes` (H2), and `Flashcards` (H2) with one `setBackText` card and one markdown `>>` card. It logs `getCards()` counts, the practice direction, whether `isFolder` works, and the total time in ms. **"Clean up spike Rem"** moves the spike course to the trash.
+
+## Open questions (the to-do list lives in ../remnote-course-autopilot-spec.md §7)
+
+- **Round trip:** does a fenced `json` Course Pack written by the RemNote connector's `create_doc`/`append_doc` come back intact when the plugin reads the Inbox doc? Is the doc top-level, so `findByName([...], null)` finds it?
+- Exam-date spike (buttons 2 and 3), still not run.
+
+- Minimal scope: does `DescendantsOfName "Courses"` + `ReadCreateModify` work, including when the "Courses" Rem doesn't exist yet? If so, it's better than `All / ReadCreateModifyDelete`.
+- Do the spike folders show up in "Documents & Folders"? (`isFolder()` is true.)
+- Why did the `setBackText` Rem have 0 cards? Check whether it shows a card later or in the queue. The markdown route works either way.
+
+## Product direction (2026-12-15): "Claude project → RemNote in one click"
+
+You clarified the goal: a Claude project already holds the course context (syllabus, notes, memory), and one click should move it into RemNote. A RemNote plugin **can't read a Claude project**: there's no API for project knowledge or memory. So Claude has to push the content, and RemNote has to receive it.
+
+**Finding: RemNote already has an official Claude connector (MCP).** This session can see it. What it offers, read from its tool schemas without writing anything:
+- `create_doc(title, markdown)`, `append_doc(id, markdown)`, `edit_rem`, `tag_rems`, tables and columns.
+- Full flashcard syntax in markdown: `>>`, `<<`, `<>`, `::`, `;;`, cloze `{{…}}`, multi-line `===`, multiple choice `>>A)`.
+- A `set_exam_dates` skill that refers to a `set_exam_date` tool. That tool **isn't exposed in this session**: its instructions say it "walks them through the setup flow", which suggests it lives in RemNote's own UI.
+- No parent argument on `create_doc`, so it can't put docs inside a folder. And there's no folder creation.
+
+**What this means:**
+- Docs and cards can go from Claude to RemNote **today**, with no plugin. That's the connector RemNote already ships, so it can't be the whole pitch.
+- What the connector can't do is what the plugin is for: the **course structure** (Courses/<course>/<exam> folders, which spike 1 proved), **exam dates** for the whole set, and the **dashboard**.
+- Proposed flow:
+  1. In the Claude project, "Export to RemNote" makes Claude write a *course pack* (the spec's JSON, plus notes from the project) into a RemNote inbox doc through the connector.
+  2. The plugin finds that inbox doc and builds the full semester, with one click inside RemNote.
+  3. No API key or copy-paste is needed, and the AI work happens in Claude, where the context lives.
+- Adopted in spec v2. The plugin no longer calls Claude and needs no API key; the network spike result is kept in case that changes.
+
+## Round-trip results
+
+**The Claude → RemNote → plugin round trip works end to end.**
+1. `sample/round-trip-test-pack.json` was written with the RemNote connector's `create_doc("Course Autopilot Inbox", "```json …```")`.
+   - It's stored as **one child Rem** (the code block) of a **top-level** doc. The connector reported `created_rem_count: 1`, and the doc's hierarchy is just itself.
+   - It came back byte-for-byte through `read_docs_raw`. The `$…$` math, quotes, `\n`, `>> << {{}} ::`, `²` and `…` all survived, and none of them turned into flashcards.
+2. In RemNote desktop, the plugin's **Check inbox** (`rem.findByName(["Course Autopilot Inbox"], null)` → `getChildrenRem()` → `richText.toString(child.text)` → zod) listed the pack. **Review** showed 2 topics, 1 exam, 3 cards, the starter flag, the null date as empty, and exam membership ticked.
+
+**Decision:** the inbox format is a fenced `json` code block, one Rem per pack, appended to the top-level `Course Autopilot Inbox` doc. Built packs are tracked by Rem id in synced storage (`built-pack-rem-ids`).
+
+What's in place:
+- `src/lib/coursePack.ts`: zod schema. Errors name the field, e.g. `topics.0.date_covered: expected a date like 2027-03-04`.
+- `src/lib/inbox.ts`: inbox scan and the built-pack marker.
+- `src/widgets/course_autopilot.tsx`: inbox list, paste fallback, review/edit screen. Build is a placeholder for now.
+
+Dev note: new files in `src/widgets/` need a dev-server restart, because the webpack entry glob runs once at startup.
+
+Still open: the exam-date spike. Plan: fold it into the builder, which tries the Deck `ExamSchedulerDate` slot on each exam folder. Then you check once whether RemNote shows the date.
+
+## Risk checks
+
+### Connector setup for students: big constraint
+Source: RemNote help, "Connecting AI Agents to RemNote with MCP" (help.remnote.com/en/articles/16424066).
+- The connector is an **MCP server built into the RemNote desktop app**. Turn it on in *Settings > Desktop App > MCP Server* → *Enable MCP server*, choose **Read and write** (needed for us), and click *Copy MCP installation instructions for your agent*. Paste that prompt into the AI app, then restart the AI app.
+- **Web apps can't connect.** The help page says claude.ai and chatgpt.com can't use it, because the server only runs locally. It also doesn't work in RemNote's web app or on mobile. **The student needs the Claude desktop app and the RemNote desktop app, with RemNote open.**
+- The page doesn't mention Pro.
+- The setup prompt contains an access token. Students must not share it or commit it to a repo.
+- What the connector can't do (from the help page): no flashcard queue, practising, scheduling or seeing what's due. **So exam scheduling through the connector is out.** The plugin is the only route.
+- What this means for us:
+  - The README needs a "Setup (2 minutes)" section for both desktop apps.
+  - The paste fallback matters more now: it's the path for claude.ai web users.
+  - The pitch must not say "one click from claude.ai". Say "from the Claude app".
+
+### Publishing
+Sources: /advanced/unlisted_plugins, /advanced/submitting_plugins.
+- Even an unlisted plugin is **reviewed and approved by a RemNote team member**. It needs a **public GitHub repo** linked in the manifest. They reply through GitHub or Discord.
+- Install link once approved: `https://www.remnote.com/plugins/course_autopilot`.
+- I found no published review time. Ask in the RemNote Discord and submit as early as possible.
+- Their rules reject plugins that duplicate paid features. We feed the Exam Scheduler and don't replace it, so mention that in the submission.
+- The README must say if any data goes to a third party. Ours sends nothing: the plugin makes no network calls.
+
+### Pack size: RemNote splits long text across Rem
+- A realistic one-exam pack (12 topics, about 20 KB, written as multi-line JSON) appended with `append_doc` was stored as **2 Rem, split mid-word** ("…Classic: li" | "m (x^2…"). So RemNote caps the text of one Rem. The exact cap is unknown; the debug view in Check inbox now prints chunk lengths.
+- Newlines in the JSON became spaces, which is harmless for JSON.
+- **Fix:** the inbox reader now treats a run of consecutive children, starting at the one that begins with `{"schema"`, as one pack, and joins them with no separator.
+- **Claude skill rule:** one pack per exam, written as single-line JSON. That keeps packs small, so a partial export still lands something useful.
+- Output cost is another reason for per-exam packs: a full semester (40+ topics with notes) is about 100 KB, or about 30k output tokens for Claude in one go.
+
+## Knowledge Tracker v1
+What it is: a **Tracker** tab in the Course Autopilot widget (now the default tab), plus a
+`Courses/<course>/Study Progress` doc that Claude reads through the connector.
+
+- **Data source** (all on plugins.remnote.com): `rem.getDescendants()` + `rem.getCards()` on each
+  topic doc. Per card: `repetitionHistory` (date, score), `timesWrongInRow`, `nextRepetitionTime`,
+  `type`. The connector can't see any of this, which is why the plugin writes it into a doc.
+- **Scoring** (`src/lib/analysis.ts`, pure and tested offline):
+  - answers are AGAIN 0, HARD 0.5, GOOD 1, EASY 1.5; other scores (too early, reset, manual) are ignored
+  - card status: *new* = no answers; *weak* = last Again or wrong in a row; *shaky* = last Hard, or
+    right now with ≥2 misses including one in the last 3; *solid* otherwise
+  - topic strength = (solid + 0.5·shaky) / cards; exam readiness = mean topic strength. It's an
+    estimate, labelled as one in the UI and the report.
+- **Exam dates** are saved in synced storage at build time (key `exam-dates`), and can be set in the
+  Tracker. Courses built before this change (the a real course course) need the date set once in the Tracker.
+- **Auto-update:** `AppEvents.QueueExit` rewrites every course's Study Progress doc after 2 s, and
+  `QueueCompleteCard` does it 60 s after the last card. Runs are serialized. Untested in RemNote.
+- **Report safety:** the report goes through `sanitize()` so no `>> << <> :: ;; {{ }}` ends up in it
+  (they'd make flashcards). It's written with `parseFromMarkdown` + `setText`, not markdown import.
+- **Claude side:** `claude/project-instructions.md` tells the project to read Study Progress at the
+  start of each chat, teach to the weak spots, and add or fix cards in the topic docs.
+- **Open:** check that this doesn't count as "similar to a paid feature" (RemNote has its own
+  statistics). Scan speed on a large course is unmeasured. Each card snapshot is per card, so a
+  card with both directions shows up twice (the reverse one is labelled).
+
+## UI pass and in-plugin Claude setup
+- New shared UI (`src/components/ui.tsx`): buttons with inline icons (Lucide-style paths), tabs,
+  cards and step lists, styled with RemNote's theme variables (`--rn-clr-*`, the same ones the
+  official plugins use) with fallbacks. Widgets didn't import `style.css` before, which is why the
+  old buttons looked unstyled.
+- Three tabs: **Tracker**, **Add course** (1 copy prompt, 2 open Claude, 3 paste reply, then review
+  and build; the inbox is still an option), **Link Claude** (copy project instructions, MCP setup
+  steps, a link to RemNote's guide).
+- The prompt texts live in `src/lib/prompts.ts`. Keep `claude/*.md` in sync with them.
+- Copying uses `navigator.clipboard`, falls back to `execCommand('copy')`, and if both fail shows
+  the text to copy by hand. A real click copied fine in a local preview; inside RemNote's sandboxed
+  iframe it's untested. "Open Claude" is a plain `target=_blank` link to claude.ai/projects; whether
+  RemNote desktop opens it in the browser is untested.
+- Preview harness: the widget bundled with esbuild against a mocked SDK and mock tracker data
+  (scratchpad only, not in the repo).

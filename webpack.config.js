@@ -119,6 +119,28 @@ if (isProd) {
     headers: {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'baggage, sentry-trace',
+      // Chrome's Private Network Access: an https page (remnote.com) fetching http://localhost
+      // sends a preflight with Access-Control-Request-Private-Network and needs this header back.
+      'Access-Control-Allow-Private-Network': 'true',
+    },
+    // Answer CORS / private-network preflights (the default dev server 404s on OPTIONS).
+    setupMiddlewares: (middlewares) => {
+      middlewares.unshift({
+        name: 'cors-preflight',
+        middleware: (req, res, next) => {
+          if (req.method !== 'OPTIONS') return next();
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+          res.setHeader(
+            'Access-Control-Allow-Headers',
+            req.headers['access-control-request-headers'] || '*'
+          );
+          res.setHeader('Access-Control-Allow-Private-Network', 'true');
+          res.statusCode = 204;
+          res.end();
+        },
+      });
+      return middlewares;
     },
   };
 }
