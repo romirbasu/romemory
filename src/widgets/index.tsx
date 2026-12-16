@@ -1,10 +1,14 @@
 import { AppEvents, declareIndexPlugin, type ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
+import { loadEngine } from '../lib/engine';
 import { refreshAllProgress } from '../lib/tracker';
 import '../style.css';
 import '../index.css';
 
 // Every SDK call here is checked against https://plugins.remnote.com (see NOTES.md).
 async function onActivate(plugin: ReactRNPlugin) {
+  // The C++ engine (WebAssembly); the TypeScript one is used until, or unless, it loads.
+  loadEngine();
+
   // The sidebar: add a course, a course summary, the Claude hand-off.
   await plugin.app.registerWidget('course_autopilot', WidgetLocation.RightSidebar, {
     dimensions: { height: 'auto', width: '100%' },

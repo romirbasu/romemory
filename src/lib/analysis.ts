@@ -5,12 +5,15 @@
  * Scores (QueueInteractionScore in the SDK): AGAIN = 0, HARD = 0.5, GOOD = 1, EASY = 1.5.
  * Other values (too early 0.01, leech 2, reset 3, manual date 4, manual ease 5) are not answers.
  *
- * Recall comes from the memory model in memory.ts: each card's answers are replayed to estimate how
- * likely the student is to remember it now, and on exam day.
+ * The numbers (statuses, recall, projections) come from the engine (engine.ts): the C++ engine in
+ * cpp/ compiled to WebAssembly when it's loaded, otherwise the identical TypeScript one. This file
+ * turns them into the shapes the UI and the Study Progress report use.
  */
 
-import { recallAt, recallIfOnSchedule, replay, type Grade } from './memory';
+import { engine, PROBLEM_LAPSES, PROBLEM_WRONG_IN_ROW } from './engine';
 import { todayPlan, type TodayPlan } from './plan';
+
+export { PROBLEM_LAPSES, PROBLEM_WRONG_IN_ROW };
 
 export type Answer = 'again' | 'hard' | 'good' | 'easy';
 export type CardStatus = 'new' | 'weak' | 'shaky' | 'solid';
@@ -94,53 +97,41 @@ export type CourseStat = {
 };
 
 const DAY = 24 * 60 * 60 * 1000;
-export const PROBLEM_LAPSES = 4;
-export const PROBLEM_WRONG_IN_ROW = 3;
 export const isPracticeTitle = (title: string) => /^practice exam\b/i.test(title.trim());
 
-function toAnswer(score: number): Answer | null {
-  if (score === 0) return 'again';
-  if (score === 0.5) return 'hard';
-  if (score === 1) return 'good';
-  if (score === 1.5) return 'easy';
-  return null;
+const ANSWERS: Answer[] = ['again', 'hard', 'good', 'easy'];
+const STATUSES: CardStatus[] = ['new', 'weak', 'shaky', 'solid'];
+const ANSWER_OF_SCORE: Record<number, Answer> = { 0: 'again', 0.5: 'hard', 1: 'good', 1.5: 'easy' };
+
+/** Score many cards in one engine call. */
+export function analyzeCards(cards: CardSnapshot[], now: number = Date.now()): CardStat[] {
+  const scores = engine().scoreCards(cards, now);
+  return cards.map((c, i) => {
+    const s = scores[i];
+    const answers = c.history
+      .filter((h) => h.score in ANSWER_OF_SCORE && h.date <= now)
+      .map((h) => ({ date: h.date, answer: ANSWER_OF_SCORE[h.score] }))
+      .sort((a, b) => a.date - b.date);
+    return {
+      ...c,
+      answers,
+      reviews: s.reviews,
+      lapses: s.lapses,
+      last: s.last < 0 ? null : ANSWERS[s.last],
+      status: STATUSES[s.status],
+      recall: s.recall,
+      stability: s.stability,
+      problem: s.problem,
+    };
+  });
 }
-const GRADE: Record<Answer, Grade> = { again: 1, hard: 2, good: 3, easy: 4 };
 
-export function analyzeCard(c: CardSnapshot, now: number = Date.now()): CardStat {
-  const answers = c.history
-    .map((h) => ({ date: h.date, answer: toAnswer(h.score) }))
-    .filter((a): a is { date: number; answer: Answer } => a.answer !== null && a.date <= now)
-    .sort((a, b) => a.date - b.date);
-  const last = answers.length ? answers[answers.length - 1].answer : null;
-  const lapses = answers.filter((a) => a.answer === 'again').length;
-  const last3 = answers.slice(-3).map((a) => a.answer);
-
-  let status: CardStatus;
-  if (!answers.length) status = 'new';
-  else if (last === 'again' || c.timesWrongInRow > 0) status = 'weak';
-  else if (last === 'hard') status = 'shaky';
-  else if (lapses >= 2 && last3.includes('again')) status = 'shaky'; // right now, but missed recently and often
-  else status = 'solid';
-
-  const memory = replay(answers.map((a) => ({ date: a.date, grade: GRADE[a.answer] })));
-  return {
-    ...c,
-    answers,
-    reviews: answers.length,
-    lapses,
-    last,
-    status,
-    recall: recallAt(memory, now),
-    stability: memory ? memory.stability : null,
-    problem: lapses >= PROBLEM_LAPSES || c.timesWrongInRow >= PROBLEM_WRONG_IN_ROW,
-  };
-}
+export const analyzeCard = (c: CardSnapshot, now: number = Date.now()): CardStat => analyzeCards([c], now)[0];
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 export function analyzeTopic(t: TopicSnapshot, now: number = Date.now()): TopicStat {
-  const cards = t.cards.map((c) => analyzeCard(c, now));
+  const cards = analyzeCards(t.cards, now);
   const counts: Record<CardStatus, number> = { new: 0, weak: 0, shaky: 0, solid: 0 };
   for (const c of cards) counts[c.status]++;
   const n = cards.length;
@@ -179,21 +170,15 @@ function practiceStat(t: TopicStat): PracticeStat {
   };
 }
 
-/** Mean over topics of the mean recall of their cards on exam day, under one of two assumptions. */
-function projectReadiness(topics: TopicStat[], now: number, examMs: number, onPlan: boolean): number | null {
-  if (examMs <= now) return null;
-  const perTopic = topics
-    .filter((t) => t.cards.length)
-    .map(
-      (t) =>
-        mean(
-          t.cards.map((c) => {
-            const memory = replay(c.answers.map((a) => ({ date: a.date, grade: GRADE[a.answer] })));
-            return onPlan ? recallIfOnSchedule(memory, now, examMs) : recallAt(memory, examMs);
-          }),
-        ) ?? 0,
-    );
-  return mean(perTopic);
+/** Exam-day readiness (mean over topics of their cards' mean recall), if the student stops and if they keep to the plan. */
+function projectExam(topics: TopicStat[], now: number, date: string | null, enabled: boolean) {
+  const examMs = date ? examMorning(date) : null;
+  if (!enabled || examMs === null || examMs <= now) return { examDayIfStop: null, examDayOnPlan: null };
+  const perTopic = topics.filter((t) => t.cards.length).map((t) => engine().projectCards(t.cards, now, examMs));
+  return {
+    examDayIfStop: mean(perTopic.map((ps) => mean(ps.map((p) => p.ifStop)) ?? 0)),
+    examDayOnPlan: mean(perTopic.map((ps) => mean(ps.map((p) => p.onPlan)) ?? 0)),
+  };
 }
 
 export function analyzeCourse(
@@ -225,8 +210,7 @@ export function analyzeCourse(
       cards: cards.length,
       reviewedCards: cards.filter((c) => c.status !== 'new').length,
       readiness: mean(withCards.map((t) => t.strength ?? 0)),
-      examDayIfStop: projections && date ? projectReadiness(ts, now, examMorning(date), false) : null,
-      examDayOnPlan: projections && date ? projectReadiness(ts, now, examMorning(date), true) : null,
+      ...projectExam(ts, now, date, projections),
       dueNow: cards.filter((c) => c.nextDue !== null && c.nextDue <= now).length,
       dueBeforeExam: examEnd === null ? null : cards.filter((c) => c.status === 'new' || (c.nextDue !== null && c.nextDue <= examEnd)).length,
       plan: todayPlan(inFolder, daysLeft, now),

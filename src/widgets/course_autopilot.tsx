@@ -4,6 +4,7 @@ import { CoursePackSchema, parseAnyPack, type CoursePack, type PracticePack, typ
 import { INBOX_DOC_NAME, markBuilt, scanInbox, type InboxScan } from '../lib/inbox';
 import { buildCourse, buildPractice, type BuildReport } from '../lib/build';
 import { listCourses } from '../lib/tracker';
+import { loadEngine } from '../lib/engine';
 import { CLAUDE_URL, MCP_HELP_URL, exportPrompt, projectInstructions } from '../lib/prompts';
 import { DashboardPanel } from '../components/DashboardPanel';
 import { Button, CopyButton, Icon, LinkButton, Styles, type IconName } from '../components/ui';
@@ -417,4 +418,5 @@ export const CourseAutopilot = () => {
   );
 };
 
+loadEngine();
 renderWidget(CourseAutopilot);

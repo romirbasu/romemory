@@ -7,6 +7,7 @@ import { readTopicNotes } from '../lib/notes';
 import { CLAUDE_URL, practicePrompt, rewritePrompt, tutorPrompt } from '../lib/prompts';
 import { LAST_SCAN_KEY, listCourses, saveExamDate, scanCourse, type CourseRef } from '../lib/tracker';
 import { copyText } from '../components/ui';
+import { engine, loadEngine } from '../lib/engine';
 import {
   ago,
   calendar,
@@ -91,6 +92,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [scannedAt, setScannedAt] = useState<number | null>(null);
   const [lastBackgroundScan] = useSessionStorageState<number>(LAST_SCAN_KEY, 0);
+  const [engineName, setEngineName] = useState(engine().name);
 
   const load = async (which: string | null, list = courses) => {
     if (!list) return;
@@ -110,6 +112,7 @@ export function App() {
   };
 
   useEffect(() => {
+    loadEngine().then((e) => setEngineName(e.name));
     listCourses(plugin)
       .then((cs) => {
         setCourses(cs);
@@ -180,7 +183,7 @@ export function App() {
         )}
         <footer className="foot">
           <Icon name="lock" />
-          Everything here is worked out inside RemNote from your own reviews. Nothing is sent anywhere.
+          Everything here is worked out inside RemNote from your own reviews, by the {engineName} engine. Nothing is sent anywhere.
         </footer>
       </main>
     </>

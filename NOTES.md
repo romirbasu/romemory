@@ -40,6 +40,23 @@ What changed, and why:
   serves `dist/` on :8080 with the CORS and private-network headers. There are startup scripts for
   Windows (`scripts/windows/*.ps1`) and macOS (`scripts/macos/*.plist`).
 
+### C++ engine (2026-12-16)
+The author asked for the computation in C++ ("as much as possible"), to learn the language.
+- **In C++ (`cpp/`):** card scoring and statuses, the memory model, the exam-day projections,
+  today's plan, and the readiness replay for the chart.
+- **Stays in TypeScript:** the SDK calls, the builder, the report text and the UI, because WebAssembly
+  can't call the RemNote SDK.
+- **`src/lib/engine.ts`** has one interface with two implementations. `loadEngine()` imports
+  `engine/autopilot_engine.mjs` (relative to the plugin's index.html) with a native `import()`, which
+  webpack leaves alone thanks to `webpackIgnore`. If that fails, it stays on the TypeScript engine.
+- **Proof the two match:**
+  - `golden.test.ts` writes 400 cases from TypeScript to `cpp/tests/golden.txt`.
+  - `npm run test:cpp` (g++) checks the C++ against them: 2,280/2,280 checks pass.
+  - `wasm.test.ts` compares the compiled WebAssembly with TypeScript once it exists.
+- **Not built yet:** the WebAssembly itself. Installing Emscripten here was blocked, so
+  `public/engine/` is empty and the plugin runs the TypeScript engine. After installing Emscripten
+  (README), `npm run build:wasm` produces it; commit the two files.
+
 ### Live test (to run in RemNote desktop)
 
 Not yet run on the new build. Each check:

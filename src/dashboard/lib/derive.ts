@@ -1,4 +1,5 @@
 import { problemCards, statAt, weakCards, weekSummary, type CardStat, type CardStatus, type CourseStat } from '../../lib/analysis';
+import { engine } from '../../lib/engine';
 
 /**
  * Everything the dashboard shows, derived from one synced CourseStat.
@@ -47,16 +48,21 @@ export function examSeries(stat: CourseStat, exam: string, maxBack = 20, maxAhea
   const examDay = ex?.date ? startOfDay(new Date(`${ex.date}T12:00:00`).getTime()) : null;
   const end = examDay && examDay > lastDay ? Math.min(examDay, addDays(lastDay, maxAhead)) : lastDay;
 
+  const days: number[] = [];
+  for (let day = start; day <= end; day = addDays(day, 1)) days.push(day);
+
+  // Readiness at the end of each past day, replayed by the engine in one call (C++ when loaded).
+  const examTopics = stat.topics.filter((t) => t.folder === exam && !t.practice).map((t) => t.cards);
+  const past = days.filter((d) => d < lastDay);
+  const replayed = engine().readinessSeries(examTopics, past.map((d) => addDays(d, 1) - 1));
+  const readinessOn = new Map(past.map((d, i) => [d, replayed[i]]));
+
   const points: DayPoint[] = [];
-  for (let day = start; day <= end; day = addDays(day, 1)) {
+  for (const day of days) {
     const next = addDays(day, 1);
     const todays = answers.filter((a) => a.date >= day && a.date < next);
     const future = day > lastDay;
-    const readiness = future
-      ? null
-      : day === lastDay
-        ? (ex?.readiness ?? null)
-        : (statAt(stat, next - 1).exams.find((e) => e.name === exam)?.readiness ?? null);
+    const readiness = future ? null : day === lastDay ? (ex?.readiness ?? null) : (readinessOn.get(day) ?? null);
     points.push({
       day,
       readiness,

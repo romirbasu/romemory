@@ -68,12 +68,53 @@ the `Course Autopilot Inbox` doc. Its permissions are limited to those two place
 review data stay in your RemNote. Claude only sees what you paste into it, or what you let it read
 through RemNote's own connector.
 
+## C++ engine
+
+The number-crunching runs in C++ compiled to WebAssembly (`cpp/`): card scoring, the memory model,
+exam-day projections, today's plan, and the readiness replay. TypeScript handles everything that talks
+to RemNote (reading cards, building docs and cards) and the UI, because WebAssembly can't call the
+RemNote SDK. TypeScript also has an identical copy of the engine as a fallback, so the plugin still
+works if the WebAssembly fails to load. The dashboard footer says which engine is running.
+
+The compiled files (`public/engine/autopilot_engine.mjs` and `.wasm`) are committed, so `npm run build`
+doesn't need any C++ tools. You only need them to change the C++.
+
+**Test the C++ natively** (any C++17 compiler: g++ from MinGW or MSYS2 on Windows, clang on macOS):
+
+```powershell
+npm run test:cpp
+```
+
+This checks the C++ against 400 cases the TypeScript engine computed (`cpp/tests/golden.txt`, made
+by `npm run golden`).
+
+**Compile it to WebAssembly** with Emscripten. Install it once (Windows, PowerShell):
+
+```powershell
+git clone https://github.com/emscripten-core/emsdk.git $HOME\emsdk
+cd $HOME\emsdk
+.\emsdk install latest
+.\emsdk activate latest --permanent
+```
+
+Open a new terminal (on macOS/Linux, run `./emsdk install latest && ./emsdk activate latest` and
+`source ./emsdk_env.sh` instead), then in this folder:
+
+```powershell
+npm run build:wasm   # writes public/engine/autopilot_engine.mjs + .wasm
+npm test             # now also compares the WebAssembly engine with the TypeScript one
+npm run build
+```
+
+A tour of the C++ code for learning is in [cpp/README.md](cpp/README.md).
+
 ## Development
 
 ```powershell
 npm install
 npm run dev      # serves the plugin with hot reload on http://localhost:8080
-npm test         # unit tests (scoring, memory model, plan, Course Pack parsing, prompts)
+npm test         # unit tests (scoring, memory model, plan, Course Pack parsing, prompts, C++ parity)
+npm run test:cpp # the C++ engine's own tests
 npm run check-types
 npm run build    # creates PluginZip.zip for RemNote's plugin store
 ```
@@ -84,9 +125,11 @@ New files in `src/widgets/` need a dev-server restart.
 Layout:
 
 - `src/widgets/`: the sidebar (`course_autopilot.tsx`), the dashboard pane (`dashboard.tsx`), and the plugin entry (`index.tsx`).
+- `cpp/`: the C++ engine (WebAssembly): scoring, the memory model, the plan, the readiness replay.
 - `src/lib/`: the logic, with no UI.
+  - `engine.ts`: picks the C++ engine or the TypeScript fallback
   - `analysis.ts`: scoring and the Study Progress report
-  - `memory.ts`: the recall model
+  - `memory.ts`: the recall model (TypeScript copy)
   - `plan.ts`: today's plan
   - `build.ts`: the builder
   - `tracker.ts`: reading reviews
