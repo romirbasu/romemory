@@ -198,3 +198,12 @@ What it is: a **Tracker** tab in the Course Autopilot widget (now the default ta
   RemNote desktop opens it in the browser is untested.
 - Preview harness: the widget bundled with esbuild against a mocked SDK and mock tracker data
   (scratchpad only, not in the repo).
+
+## Hosting on Render
+- Static site from `render.yaml` (Blueprint `course-autopilot`, auto-sync on push to `main`):
+  (a Render static site)
+- Checked after the first deploy: manifest, index and widget files return 200 with
+  `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`.
+- Render's CLI is installed and logged in. Blueprint creation through the CLI only worked after
+  GitHub access was granted from Render's dashboard (granting it on GitHub alone wasn't enough).
+- Untested: whether RemNote's "Develop from localhost" accepts this non-localhost URL.
