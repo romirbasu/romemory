@@ -16,6 +16,10 @@ const DIST = join(ROOT, 'dist');
 const DATA_DIR = join(ROOT, 'data');
 const STORE = join(DATA_DIR, 'store.json');
 const PORT = Number(process.env.PORT ?? 4000);
+// The built RemNote plugin (../dist) is served too, because RemNote only loads development plugins
+// from an http://localhost address. 8080 is the address RemNote suggests. Set PLUGIN_PORT=0 to skip.
+const PLUGIN_DIST = join(ROOT, '..', 'dist');
+const PLUGIN_PORT = Number(process.env.PLUGIN_PORT ?? 8080);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const MAX_BODY = 25 * 1024 * 1024;
 export const SYNC_SCHEMA = 'course-autopilot/sync-v1';
@@ -217,6 +221,34 @@ const server = createServer(async (req, res) => {
   }
 });
 
+// ---------- the plugin's files, for RemNote ----------
+
+const pluginServer = createServer(async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || '*');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  res.setHeader('Access-Control-Allow-Local-Network', 'true');
+  res.setHeader('Cache-Control', 'no-cache');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+  const safe = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, '');
+  let file = join(PLUGIN_DIST, safe === '/' ? 'index.html' : safe);
+  if (!file.startsWith(PLUGIN_DIST)) file = join(PLUGIN_DIST, 'index.html');
+  try {
+    const data = await readFile(file);
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    res.end(data);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(existsSync(PLUGIN_DIST) ? 'Not found' : 'The plugin is not built yet. Run npm run build in course-autopilot/.');
+  }
+});
+
 await load();
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') console.error(`Port ${PORT} is busy. Is the dashboard already running? Open http://localhost:${PORT}`);
@@ -232,4 +264,15 @@ if (HOST === '127.0.0.1') {
   const v6 = createServer((req, res) => server.emit('request', req, res));
   v6.on('error', () => {}); // no IPv6 on this machine: 127.0.0.1 is enough
   v6.listen(PORT, '::1');
+}
+
+if (PLUGIN_PORT) {
+  for (const host of ['127.0.0.1', '::1']) {
+    const srv = host === '127.0.0.1' ? pluginServer : createServer((req, res) => pluginServer.emit('request', req, res));
+    srv.on('error', (e) => {
+      // Busy usually means `npm run dev` is serving the plugin itself; that's fine.
+      if (host === '127.0.0.1') console.warn(`Plugin not served on :${PLUGIN_PORT} (${e.code}). RemNote can use npm run dev instead.`);
+    });
+    srv.listen(PLUGIN_PORT, host, () => host === '127.0.0.1' && console.log(`RemNote plugin: http://localhost:${PLUGIN_PORT}`));
+  }
 }

@@ -84,6 +84,10 @@ Built on RemNote's [React plugin template](https://github.com/remnoteio/remnote-
 
 ## Hosting (no dev server)
 
-`render.yaml` deploys the built plugin to Render as a static site (free). After it's deployed, point
-RemNote's **Develop from localhost** at the site's URL instead of `http://localhost:8080`. Every push
-to `main` redeploys, and a RemNote reload picks up the new version.
+RemNote only loads development plugins from an `http://localhost` address. The dashboard server
+(`dashboard/server.mjs`) also serves the built plugin on http://localhost:8080, so with its login item
+running, RemNote keeps the plugin without a terminal. After changing the plugin, run `npm run build`
+here and press Cmd+R in RemNote.
+
+`render.yaml` also publishes the build as a static site ((a Render static site)).
+RemNote won't load a plugin from there; it's kept for sharing the build and for a later store submission.

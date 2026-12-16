@@ -206,7 +206,9 @@ What it is: a **Tracker** tab in the Course Autopilot widget (now the default ta
   `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`.
 - Render's CLI is installed and logged in. Blueprint creation through the CLI only worked after
   GitHub access was granted from Render's dashboard (granting it on GitHub alone wasn't enough).
-- Confirmed: RemNote's "Develop from localhost" accepts the Render URL and loads the plugin from it, so the dev server is only needed for live development.
+- **Correction:** RemNote's "Develop from localhost" rejects it: "URL must start with http://localhost"
+  (checked in RemNote's web app). The plugin had really been loading from the dev server on :8080,
+  and it disappeared when that stopped. The Render site stays as a public copy of the build only.
 
 ## Dashboard (local website)
 - `dashboard/`: a Node server (`server.mjs`, no dependencies) plus a Vite/React page. The server
@@ -226,3 +228,13 @@ What it is: a **Tracker** tab in the Course Autopilot widget (now the default ta
   http://127.0.0.1:4000. Chrome treats loopback as secure, so mixed content should be fine, but
   Chrome's Local Network Access rules could block a sandboxed iframe in RemNote's Electron. If it
   does, the paste fallback works, and loading the plugin from a localhost URL would avoid the rule.
+
+## Plugin served locally, always on
+- `dashboard/server.mjs` also serves the built plugin (`../dist`) on http://localhost:8080 (RemNote's
+  suggested address), with the same CORS and private-network headers as the dev server. A macOS login
+  item (`~/Library/LaunchAgents/com.courseautopilot.dashboard.plist`) keeps it running.
+- So RemNote keeps the plugin as long as the Mac is on, with no terminal. After a plugin change:
+  `npm run build` in `course-autopilot/`, then Cmd+R in RemNote. For live development, `npm run dev`
+  needs port 8080: stop the login item first (`launchctl bootout gui/$(id -u)/com.courseautopilot.dashboard`).
+- Side effect: the plugin iframe and the dashboard are both on localhost, so the sync no longer
+  crosses from a public site to a local one.
