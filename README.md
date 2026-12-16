@@ -14,8 +14,11 @@ then tracks how your reviews are going and feeds that back to Claude.
   - **Flashcards:** real RemNote cards
 
   Building again is safe: it only fills in what's missing.
-- **Tracker.** Readiness per exam, topics sorted weakest first, the cards you keep missing, and your
-  activity over the last 7 days, all from your RemNote review history.
+- **Dashboard.** A separate website that runs on your own computer (`dashboard/`). It shows readiness
+  per exam and how it changed day by day, topics weakest first, the cards you keep missing, and your
+  review rhythm, all from your RemNote review history. The plugin sends it a fresh snapshot after
+  every review session; RemNote itself only keeps a small Dashboard tab with the sync status and
+  exam dates.
 - **Study Progress for Claude.** After each review session the plugin rewrites
   `Courses / <course> / Study Progress`. With RemNote's connector, your Claude project reads it at the
   start of a chat and teaches to your weak spots. Without the connector, **Copy for Claude** gives the
@@ -32,11 +35,28 @@ then tracks how your reviews are going and feeds that back to Claude.
 
    RemNote's connector only works between the two desktop apps.
 
+## Dashboard
+
+```bash
+cd course-autopilot/dashboard
+npm install
+npm start
+```
+
+Then open http://localhost:4000. In RemNote, open Course Autopilot's **Dashboard** tab: it syncs
+when you open it and after every review session. If your RemNote can't reach the dashboard, use
+**Sync not working? → Copy data for the dashboard** in the plugin and **Paste data** on the website.
+
+`npm run demo` adds a made-up course to try the page; `npm run demo -- --remove` deletes it.
+`npm run dev` serves the website with hot reload on :5173 (keep `npm run server` running for the API).
+
 ## Privacy
 
-The plugin makes no network requests and has no API key. Your course and review data stay in your
-RemNote. Claude only sees what you paste into it, or what you let it read through RemNote's own
-connector.
+The plugin has no API key and sends data to one place only: the dashboard server on your own
+computer (`http://127.0.0.1:4000`), which listens only on this machine and saves to
+`dashboard/data/store.json`. Nothing is uploaded anywhere. Your course and review data otherwise
+stay in your RemNote. Claude only sees what you paste into it, or what you let it read through
+RemNote's own connector.
 
 ## Development
 

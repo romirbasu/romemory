@@ -5,7 +5,7 @@ import { INBOX_DOC_NAME, markBuilt, scanInbox, type InboxScan } from '../lib/inb
 import { buildCourse, type BuildReport } from '../lib/build';
 import { listCourses } from '../lib/tracker';
 import { CLAUDE_URL, MCP_HELP_URL, exportPrompt, projectInstructions } from '../lib/prompts';
-import { Tracker } from '../components/Tracker';
+import { DashboardPanel } from '../components/DashboardPanel';
 import { Button, CopyButton, Icon, LinkButton, Styles, type IconName } from '../components/ui';
 import '../style.css';
 
@@ -110,11 +110,11 @@ function Review({
           </div>
           <p className="ca-muted" style={{ margin: '4px 0 8px' }}>
             {report.topicsCreated} new topics, {report.topicsUpdated} updated, {report.cardsAdded} flashcards added to your queue.
-            {report.examFolders.some((f) => f.date) && ' Exam dates are saved in the Tracker.'}
+            {report.examFolders.some((f) => f.date) && ' Exam dates are saved in the Dashboard tab.'}
           </p>
           <div className="ca-row">
             <Button icon="chart" variant="primary" onClick={onDone}>
-              Open Tracker
+              Open Dashboard tab
             </Button>
             <Button icon="back" onClick={onBack}>
               Add another part
@@ -319,7 +319,7 @@ function LinkClaude({ course }: { course: string | null }) {
       <Step n={3} title="Study as usual">
         <p className="ca-muted" style={{ margin: 0 }}>
           After each review session the plugin updates your <b>Study Progress</b> doc, and Claude reads it. On claude.ai in a browser, use
-          <b> Copy for Claude</b> in the Tracker and paste it into the chat instead.
+          <b> Copy for Claude</b> in the Dashboard tab and paste it into the chat instead.
         </p>
       </Step>
     </div>
@@ -329,7 +329,7 @@ function LinkClaude({ course }: { course: string | null }) {
 // ---------- Shell ----------
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'tracker', label: 'Tracker', icon: 'chart' },
+  { id: 'tracker', label: 'Dashboard', icon: 'chart' },
   { id: 'add', label: 'Add course', icon: 'download' },
   { id: 'claude', label: 'Link Claude', icon: 'link' },
 ];
@@ -377,7 +377,7 @@ export const CourseAutopilot = () => {
           }}
         />
       ) : tab === 'tracker' ? (
-        <Tracker key={trackerKey} onAddCourse={() => setTab('add')} />
+        <DashboardPanel key={trackerKey} onAddCourse={() => setTab('add')} />
       ) : tab === 'add' ? (
         <AddCourse onReview={(pack, sourceRemId) => setReviewing({ pack, sourceRemId })} />
       ) : tab === 'claude' ? (

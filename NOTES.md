@@ -206,4 +206,23 @@ What it is: a **Tracker** tab in the Course Autopilot widget (now the default ta
   `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache`.
 - Render's CLI is installed and logged in. Blueprint creation through the CLI only worked after
   GitHub access was granted from Render's dashboard (granting it on GitHub alone wasn't enough).
-- Untested: whether RemNote's "Develop from localhost" accepts this non-localhost URL.
+- Confirmed: RemNote's "Develop from localhost" accepts the Render URL and loads the plugin from it, so the dev server is only needed for live development.
+
+## Dashboard (local website)
+- `dashboard/`: a Node server (`server.mjs`, no dependencies) plus a Vite/React page. The server
+  listens on 127.0.0.1 and ::1 port 4000, keeps `data/store.json`, and answers `POST /api/sync`,
+  `GET /api/courses`, `GET /api/courses/:id`, `DELETE /api/courses/:id`. CORS is open and it answers
+  private/local-network preflights, because the plugin's sandboxed iframe has a `null` origin.
+- The plugin now syncs: `src/lib/dashboard.ts` posts the course's `CourseStat` (schema
+  `course-autopilot/sync-v1`) after each review session (same trigger as the Study Progress doc),
+  and when the Dashboard tab opens. The Tracker tab became a slim **Dashboard** tab: sync status,
+  Open dashboard, Sync now, exam dates, the Claude buttons, and a paste fallback.
+- Trends need no stored history: every card carries its review history, so the dashboard replays
+  `analyzeCourse` at the end of each past day (`dashboard/src/lib/derive.ts`). It imports the
+  plugin's own `src/lib/analysis.ts`, so the numbers match the Study Progress doc exactly.
+- Checked here: server API, CORS preflight from a `null` origin, IPv4 and IPv6, paste import, a course
+  with no reviews, light and dark, hover tooltips, the table view. Demo data only.
+- **Not yet checked:** a real sync from RemNote. The plugin is served from Render (https) and calls
+  http://127.0.0.1:4000. Chrome treats loopback as secure, so mixed content should be fine, but
+  Chrome's Local Network Access rules could block a sandboxed iframe in RemNote's Electron. If it
+  does, the paste fallback works, and loading the plugin from a localhost URL would avoid the rule.

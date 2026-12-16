@@ -1,6 +1,7 @@
 import type { PluginRem, RNPlugin } from '@remnote/plugin-sdk';
 import { analyzeCourse, buildReport, type CardSnapshot, type CourseStat, type TopicSnapshot } from './analysis';
 import { ROOT_FOLDER } from './build';
+import { syncCourses } from './dashboard';
 
 /**
  * Knowledge Tracker: reads the review history of every card in Courses/<course>/<exam>/<topic>.
@@ -107,15 +108,22 @@ export async function writeProgressDoc(plugin: RNPlugin, course: CourseRef, stat
 
 let running: Promise<void> | null = null;
 
-/** Rescan every course and rewrite its Study Progress doc. One run at a time. */
-export function refreshAllProgress(plugin: RNPlugin): Promise<void> {
+/**
+ * Rescan every course, rewrite its Study Progress doc, and send it to the local dashboard.
+ * One run at a time. A dashboard that isn't running only records a failed sync; it never stops the doc update.
+ */
+export function refreshAllProgress(plugin: RNPlugin, opts: { doc?: boolean; dashboard?: boolean } = {}): Promise<void> {
+  const { doc = true, dashboard = true } = opts;
   if (running) return running;
   running = (async () => {
     try {
+      const items: { course: CourseRef; stat: CourseStat }[] = [];
       for (const course of await listCourses(plugin)) {
         const stat = await scanCourse(plugin, course);
-        if (stat.topics.some((t) => t.cards.length)) await writeProgressDoc(plugin, course, stat);
+        items.push({ course, stat });
+        if (doc && stat.topics.some((t) => t.cards.length)) await writeProgressDoc(plugin, course, stat);
       }
+      if (dashboard && items.length) await syncCourses(plugin, items).catch((e) => console.warn('[course-autopilot] dashboard sync failed', e));
     } finally {
       running = null;
     }
