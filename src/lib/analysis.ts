@@ -365,7 +365,7 @@ export function buildReport(stat: CourseStat): ReportSection[] {
   sections.push({
     title: 'Overview',
     lines: [
-      `Updated ${localDay(stat.generatedAt)} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')} by the Course Autopilot plugin, from this student's RemNote flashcard reviews.`,
+      `Updated ${localDay(stat.generatedAt)} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')} by the Romemory plugin, from this student's RemNote flashcard reviews.`,
       ...stat.exams.map((e) =>
         e.general
           ? `${e.name}: general knowledge, no exam. Retention ${pct(e.readiness)} (estimated recall now). Reviewed ${e.reviewedCards} of ${e.cards} cards. ${e.dueNow} due now. Paced at up to ${NEW_PER_DAY_NO_DATE} new cards a day.`

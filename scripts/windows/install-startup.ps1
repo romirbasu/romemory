@@ -1,7 +1,7 @@
-# Starts the Course Autopilot local server every time you sign in to Windows, hidden: the plugin for
+# Starts the Romemory local server every time you sign in to Windows, hidden: the plugin for
 # RemNote (http://localhost:8080) and the dashboard website (http://localhost:8080/dashboard/).
 #
-# Run from the course-autopilot folder, after "npm run build":
+# Run from the romemory folder, after "npm run build":
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\install-startup.ps1
 # Undo with scripts\windows\uninstall-startup.ps1.
 
@@ -14,7 +14,10 @@ if (-not (Test-Path (Join-Path $repo 'dist\manifest.json'))) {
 }
 
 $startup = [Environment]::GetFolderPath('Startup')
-$link = Join-Path $startup 'Course Autopilot plugin.lnk'
+$link = Join-Path $startup 'Romemory.lnk'
+# Replace the shortcut older versions made under their old name.
+$old = Join-Path $startup 'Course Autopilot plugin.lnk'
+if (Test-Path $old) { Remove-Item $old }
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($link)
 # conhost --headless keeps the window hidden; Windows 10 1809+ and Windows 11 have it.
@@ -22,7 +25,7 @@ $shortcut.TargetPath = Join-Path $env:WINDIR 'System32\conhost.exe'
 $shortcut.Arguments = "--headless `"$node`" `"$server`""
 $shortcut.WorkingDirectory = $repo
 $shortcut.WindowStyle = 7
-$shortcut.Description = 'Course Autopilot: plugin and dashboard on http://localhost:8080'
+$shortcut.Description = 'Romemory: plugin and dashboard on http://localhost:8080'
 $shortcut.Save()
 Write-Host "Added to Startup: $link"
 

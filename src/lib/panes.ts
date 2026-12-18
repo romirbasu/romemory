@@ -55,7 +55,7 @@ export async function removeWidgetPanes(plugin: RNPlugin): Promise<number> {
     await plugin.window.setRemWindowTree(fixed);
     return flattenPanes(tree).filter((p) => isWidgetPane(p.remId)).length;
   } catch (e) {
-    console.warn('[course-autopilot] could not repair the window layout', e);
+    console.warn('[romemory] could not repair the window layout', e);
     return 0;
   }
 }

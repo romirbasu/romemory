@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Starts the plugin server at login on macOS. Replace REPO with the full path to course-autopilot,
-     then: cp scripts/macos/com.courseautopilot.plugin.plist ~/Library/LaunchAgents/ &&
-     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.courseautopilot.plugin.plist
-     Undo: launchctl bootout gui/$(id -u)/com.courseautopilot.plugin -->
+<!-- Starts the plugin server at login on macOS. Replace REPO with the full path to romemory,
+     then: cp scripts/macos/com.romemory.plugin.plist ~/Library/LaunchAgents/ &&
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.romemory.plugin.plist
+     Undo: launchctl bootout gui/$(id -u)/com.romemory.plugin -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.courseautopilot.plugin</string>
+  <key>Label</key><string>com.romemory.plugin</string>
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/env</string>

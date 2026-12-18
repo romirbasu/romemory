@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { usePlugin } from '@remnote/plugin-sdk';
 
 /**
- * Shared look for Course Autopilot, built on RemNote's own theme.
+ * Shared look for Romemory, built on RemNote's own theme.
  * RemNote injects its color classes (rn-clr-*) and CSS variables (--rn-clr-*) into plugin iframes;
  * the official plugins use the same ones, so light and dark mode follow the user's theme.
  * Every var() has a fallback in case a variable is missing.

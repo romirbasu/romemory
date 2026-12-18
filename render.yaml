@@ -3,7 +3,7 @@
 # load the plugin from here; use `npm run serve` locally until the plugin is in RemNote's store.
 services:
   - type: web
-    name: course-autopilot
+    name: romemory
     runtime: static
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist

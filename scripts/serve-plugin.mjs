@@ -1,4 +1,4 @@
-// Course Autopilot's local server, on http://localhost:8080. No dependencies; works on Windows,
+// Romemory's local server, on http://localhost:8080. No dependencies; works on Windows,
 // macOS and Linux. Listens on this computer only (127.0.0.1 and ::1).
 //
 //   /                  the built RemNote plugin (dist/), for RemNote's "Develop from localhost"
@@ -24,7 +24,7 @@ const DATA_DIR = process.env.DATA_DIR ? process.env.DATA_DIR : join(ROOT, 'data'
 const STORE = join(DATA_DIR, 'store.json');
 const PORT = Number(process.env.PORT ?? 8080);
 const MAX_BODY = 25 * 1024 * 1024;
-export const SYNC_SCHEMA = 'course-autopilot/sync-v2';
+export const SYNC_SCHEMA = 'romemory/sync-v1';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -127,7 +127,7 @@ async function sendFile(res, root, rel, fallbackHtml) {
     res.end(data);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end(existsSync(root) ? 'Not found' : 'Not built yet. Run "npm run build" in the course-autopilot folder.');
+    res.end(existsSync(root) ? 'Not found' : 'Not built yet. Run "npm run build" in the romemory folder.');
   }
 }
 
@@ -193,8 +193,8 @@ server.on('error', (e) => {
   process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Course Autopilot plugin:    http://localhost:${PORT}`);
-  console.log(`Course Autopilot dashboard: http://localhost:${PORT}/dashboard/`);
+  console.log(`Romemory plugin:    http://localhost:${PORT}`);
+  console.log(`Romemory dashboard: http://localhost:${PORT}/dashboard/`);
   if (!existsSync(PLUGIN_DIST) || !existsSync(WEB_DIST)) console.log('Not built yet: run "npm run build" first.');
 });
 // RemNote and browsers may resolve "localhost" to IPv6.

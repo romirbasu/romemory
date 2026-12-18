@@ -144,7 +144,7 @@ export function App() {
         <div className="wrap">
           <a className="wordmark" href="#/">
             <Logo />
-            Course Autopilot
+            Romemory
           </a>
           <div className="spacer" />
           {courses && courses.length > 1 && (
@@ -181,7 +181,7 @@ export function App() {
         )}
         <footer className="foot">
           <Icon name="lock" />
-          Runs on this computer only, worked out by the {engineName} engine. Your data stays in RemNote and in the course-autopilot/data folder.
+          Runs on this computer only, worked out by the {engineName} engine. Your data stays in RemNote and in the romemory/data folder.
         </footer>
       </main>
     </>
@@ -294,7 +294,7 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
             </>
           )}
           {!exam.date && !exam.general && (
-            <span className="faint">No date yet. Set it in RemNote, in the Course Autopilot sidebar, or mark it General.</span>
+            <span className="faint">No date yet. Set it in RemNote, in the Romemory sidebar, or mark it General.</span>
           )}
         </div>
       </section>
@@ -711,7 +711,7 @@ function PracticeDialog({ stat, exam, onClose }: { stat: CourseStat; exam: ExamS
             <CopyBtn primary label="Copy the prompt" text={() => practicePrompt(stat, exam)} /> then paste it into your Claude project {exam.general ? 'or chat about it' : 'for this class'}.
           </li>
           <li>
-            In RemNote, open <b>Course Autopilot</b> (Alt+Shift+C), go to <b>Add course</b>, paste Claude’s reply in step 3 and press <b>Review and build</b>.
+            In RemNote, open <b>Romemory</b> (Alt+Shift+C), go to <b>Add course</b>, paste Claude’s reply in step 3 and press <b>Review and build</b>.
           </li>
         </ol>
         <div className="actions" style={{ marginTop: 16 }}>
@@ -735,12 +735,12 @@ function Empty({ offline }: { offline?: boolean }) {
       <ol className="steps">
         <li>
           <span>
-            Keep the local server running: <code className="cmd">npm run serve</code> in the course-autopilot folder (or install the startup script).
+            Keep the local server running: <code className="cmd">npm run serve</code> in the romemory folder (or install the startup script).
           </span>
         </li>
         <li>
           <span>
-            In RemNote, open <b>Course Autopilot</b> with <b>Alt+Shift+C</b>. It sends your stats when it opens, and again after every review session.
+            In RemNote, open <b>Romemory</b> with <b>Alt+Shift+C</b>. It sends your stats when it opens, and again after every review session.
           </span>
         </li>
         <li>

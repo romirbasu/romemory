@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cardKey, parseAnyPack, parseCoursePack, splitCloze } from '../coursePack';
 
 const pack = (flashcards: unknown[]) =>
-  JSON.stringify({ schema: 'course-autopilot/v1', course: 'C', topics: [{ id: '1', title: 'T', flashcards }], exams: [] });
+  JSON.stringify({ schema: 'romemory/v1', course: 'C', topics: [{ id: '1', title: 'T', flashcards }], exams: [] });
 
 describe('Course Pack', () => {
   it('parses the round-trip sample (old format, fenced)', () => {
@@ -46,13 +46,13 @@ describe('Course Pack', () => {
   it('reports bad JSON and unknown topics', () => {
     expect(parseCoursePack('{nope').ok).toBe(false);
     const r = parseCoursePack(
-      JSON.stringify({ schema: 'course-autopilot/v1', course: 'C', topics: [{ id: '1', title: 'T' }], exams: [{ name: 'F', date: null, topic_ids: ['2'] }] }),
+      JSON.stringify({ schema: 'romemory/v1', course: 'C', topics: [{ id: '1', title: 'T' }], exams: [{ name: 'F', date: null, topic_ids: ['2'] }] }),
     );
     expect(!r.ok && r.errors[0]).toContain('unknown topic "2"');
   });
 
   it('tells course and practice packs apart', () => {
-    const p = parseAnyPack(JSON.stringify({ schema: 'course-autopilot/practice-v1', course: 'C', exam: 'Final', questions: [{ question: 'q', answer: 'a' }] }));
+    const p = parseAnyPack(JSON.stringify({ schema: 'romemory/practice-v1', course: 'C', exam: 'Final', questions: [{ question: 'q', answer: 'a' }] }));
     expect(p.ok && p.kind).toBe('practice');
     expect((parseAnyPack(pack([])) as { kind?: string }).kind).toBe('course');
   });
@@ -68,5 +68,16 @@ describe('cloze', () => {
   it('keys cards by front, or by cloze text', () => {
     expect(cardKey({ type: 'basic', front: ' q ', back: 'a' })).toBe('q');
     expect(cardKey({ type: 'cloze', text: 'a {{b}}' })).toBe('a {{b}}');
+  });
+});
+
+describe('packs from before the rename', () => {
+  it('still parse, as the current schema', () => {
+    const course = parseAnyPack(JSON.stringify({ schema: 'course-autopilot/v1', course: 'C', topics: [{ id: '1', title: 'T' }] }));
+    expect(course.ok && course.kind === 'course' && course.pack.schema).toBe('romemory/v1');
+    const practice = parseAnyPack(
+      JSON.stringify({ schema: 'course-autopilot/practice-v1', course: 'C', exam: 'Final', questions: [{ question: 'q', answer: 'a' }] }),
+    );
+    expect(practice.ok && practice.kind).toBe('practice');
   });
 });

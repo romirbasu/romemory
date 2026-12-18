@@ -3,7 +3,7 @@
 
 import { pct, planLine, problemCards, scoreWord, weakCards, type CardStat, type CourseStat, type ExamStat, type TopicStat } from './analysis';
 
-const EXPORT_TEMPLATE = `Export this course to RemNote as a Course Pack for the Course Autopilot plugin.
+const EXPORT_TEMPLATE = `Export this course to RemNote as a Course Pack for the Romemory plugin.
 
 - Course name: use the course's official name from this project, exactly the same in every part.
 {{GOAL}}
@@ -12,7 +12,7 @@ const EXPORT_TEMPLATE = `Export this course to RemNote as a Course Pack for the 
 
 \`\`\`json
 {
-  "schema": "course-autopilot/v1",
+  "schema": "romemory/v1",
   "course": "<course name, identical in every part>",
   "term": "<term, optional>",
   "topics": [
@@ -69,7 +69,7 @@ const GENERAL_GOAL = {
 const fillGoal = (goal: Record<string, string>) =>
   Object.entries(goal).reduce((t, [key, value]) => t.split(`{{${key}}}`).join(value), EXPORT_TEMPLATE);
 
-const PROJECT_INSTRUCTIONS = `I study with RemNote, and the Course Autopilot plugin tracks my flashcard reviews.
+const PROJECT_INSTRUCTIONS = `I study with RemNote, and the Romemory plugin tracks my flashcard reviews.
 
 At the start of each chat about this course, use the RemNote connector to search for the doc
 "Study Progress" inside Courses / {{COURSE}} and read it. It lists my readiness for each exam,
@@ -175,7 +175,7 @@ Reply with JSON only, in a single \`\`\`json code block:
 
 \`\`\`json
 {
-  "schema": "course-autopilot/practice-v1",
+  "schema": "romemory/practice-v1",
   "course": "${stat.course}",
   "exam": "${exam.name}",
   "questions": [{ "topic_id": "<topic id like 14.6, optional>", "question": "<the problem>", "answer": "<a short worked solution and the final answer>" }]

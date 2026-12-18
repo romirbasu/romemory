@@ -2,12 +2,12 @@
 
 Open your course's Claude project, start a **new chat inside it**, and paste everything below the line.
 Claude fills in the course name and exam date from the project; it asks if it doesn't know them.
-Then copy each JSON block Claude gives you into Course Autopilot → "Or paste a Course Pack" →
+Then copy each JSON block Claude gives you into Romemory → "Or paste a Course Pack" →
 Review → Build.
 
 ---
 
-Export this course to RemNote as a Course Pack for the Course Autopilot plugin.
+Export this course to RemNote as a Course Pack for the Romemory plugin.
 
 - Course name: use the course's official name from this project, exactly the same in every part.
 - Exam: my **Final**. Use its date from this project. If you don't know the date, ask me before writing anything.
@@ -18,7 +18,7 @@ Use everything you know from this project: the syllabus, lecture notes, my quest
 
 ```json
 {
-  "schema": "course-autopilot/v1",
+  "schema": "romemory/v1",
   "course": "<course name, identical in every part>",
   "term": "<term, optional>",
   "topics": [

@@ -1,9 +1,9 @@
 {
   "manifestVersion": 1,
-  "id": "course_autopilot",
-  "name": "Course Autopilot",
-  "author": "romir",
-  "repoUrl": "https://github.com/romirbasu/course-autopilot",
+  "id": "romemory",
+  "name": "Romemory",
+  "author": "Romir Basu",
+  "repoUrl": "https://github.com/romirbasu/romemory",
   "version": {
     "major": 0,
     "minor": 1,
@@ -11,7 +11,7 @@
   },
   "theme": [],
   "enableOnMobile": false,
-  "description": "Turn the Claude project you use for a class into a RemNote course (topic docs, flashcards, exam dates), then see your readiness, a daily plan and the cards to fix, and feed it back to Claude.",
+  "description": "Flashcards from Claude, and a memory model that knows what you're about to forget: readiness, exam-day projections, a daily plan, and the cards you keep missing.",
   "requestNative": false,
   "requiredScopes": [
     {
@@ -21,7 +21,7 @@
     },
     {
       "type": "DescendantsOfName",
-      "remName": "Course Autopilot Inbox",
+      "remName": "Romemory Inbox",
       "level": "Read"
     }
   ]

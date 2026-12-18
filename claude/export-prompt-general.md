@@ -4,11 +4,11 @@ For a subject you want to learn and keep, not one you have an exam in (say, Pyth
 & algorithms). Paste everything below the line into a Claude project or chat about it. Claude asks what
 to cover if it has little to go on. The topics go in a "Topics" folder with no exam date, and the
 dashboard shows retention and a steady daily pace instead of a countdown. Paste each JSON block Claude
-gives you into the Course Autopilot sidebar → Add course → step 3.
+gives you into the Romemory sidebar → Add course → step 3.
 
 ---
 
-Export this course to RemNote as a Course Pack for the Course Autopilot plugin.
+Export this course to RemNote as a Course Pack for the Romemory plugin.
 
 - Course name: use the course's official name from this project, exactly the same in every part.
 - This is general knowledge I want to keep, **not for an exam**: there is no exam and no date. If there's no official course name, use a short clear name for the subject, like "Python data structures & algorithms".
@@ -19,7 +19,7 @@ Use everything you know from this project or chat: my notes, what I've asked, wh
 
 ```json
 {
-  "schema": "course-autopilot/v1",
+  "schema": "romemory/v1",
   "course": "<course name, identical in every part>",
   "term": "<term, optional>",
   "topics": [

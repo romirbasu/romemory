@@ -62,12 +62,15 @@ export const ExamSchema = z.object({
   topic_ids: z.array(z.string()),
 });
 
-export const COURSE_SCHEMA = 'course-autopilot/v1';
-export const PRACTICE_SCHEMA = 'course-autopilot/practice-v1';
+export const COURSE_SCHEMA = 'romemory/v1';
+export const PRACTICE_SCHEMA = 'romemory/practice-v1';
+/** The names packs had before the plugin was renamed. Still accepted, so prompts already in a Claude chat keep working. */
+const LEGACY_COURSE_SCHEMA = 'course-autopilot/v1';
+const LEGACY_PRACTICE_SCHEMA = 'course-autopilot/practice-v1';
 
 export const CoursePackSchema = z
   .object({
-    schema: z.literal(COURSE_SCHEMA),
+    schema: z.union([z.literal(COURSE_SCHEMA), z.literal(LEGACY_COURSE_SCHEMA)]).transform(() => COURSE_SCHEMA),
     course: z.string().min(1),
     term: z.string().optional(),
     topics: z.array(TopicSchema).min(1),
@@ -101,7 +104,7 @@ export const PracticeQuestionSchema = z.object({
 });
 
 export const PracticePackSchema = z.object({
-  schema: z.literal(PRACTICE_SCHEMA),
+  schema: z.union([z.literal(PRACTICE_SCHEMA), z.literal(LEGACY_PRACTICE_SCHEMA)]).transform(() => PRACTICE_SCHEMA),
   course: z.string().min(1),
   exam: z.string().min(1),
   questions: z.array(PracticeQuestionSchema).min(1),
@@ -148,7 +151,7 @@ export function parseAnyPack(raw: string): AnyParseResult {
   const json = parseJson(raw);
   if (!json.ok) return json;
   const schema = (json.data as { schema?: unknown } | null)?.schema;
-  if (schema === PRACTICE_SCHEMA) {
+  if (schema === PRACTICE_SCHEMA || schema === LEGACY_PRACTICE_SCHEMA) {
     const res = PracticePackSchema.safeParse(json.data);
     return res.success ? { ok: true, kind: 'practice', pack: res.data } : { ok: false, errors: issues(res.error) };
   }

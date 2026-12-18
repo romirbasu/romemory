@@ -142,7 +142,7 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
           ? 'The dashboard opens in your browser and updates after every review session.'
           : sync.ok
             ? `Dashboard updated ${ago(sync.at)}.`
-            : `${sync.error} Start it with "npm run serve" in the course-autopilot folder.`}
+            : `${sync.error} Start it with "npm run serve" in the romemory folder.`}
       </p>
 
       {stat && stat.exams.length > 0 && course && (
@@ -176,7 +176,7 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
                     const d = ev.target.value || null;
                     run('Saving date…', async () => {
                       const ok = await saveExamDate(plugin, course, e.name, d);
-                      setNote(ok ? 'Saved, and set in RemNote’s Exam Scheduler.' : 'Saved in Course Autopilot.');
+                      setNote(ok ? 'Saved, and set in RemNote’s Exam Scheduler.' : 'Saved in Romemory.');
                       await read(course);
                     });
                   }}

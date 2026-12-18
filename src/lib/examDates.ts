@@ -87,7 +87,7 @@ export async function writeSchedulerDate(plugin: RNPlugin, examFolder: PluginRem
     await examFolder.setPowerupProperty(DECK, 'ExamSchedulerDate', await schedulerDateValue(plugin, date));
     return true;
   } catch (e) {
-    console.warn('[course-autopilot] could not set the Exam Scheduler date', e);
+    console.warn('[romemory] could not set the Exam Scheduler date', e);
     return false;
   }
 }

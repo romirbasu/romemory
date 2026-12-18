@@ -71,10 +71,15 @@ export function StatusMark({ status }: { status: CardStatus }) {
   );
 }
 
+/** The Romemory mark (assets/brand/logo.svg): a forgetting curve that each review lifts, fading slower each time. */
 export const Logo = () => (
-  <svg viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="7" fill="var(--ink)" />
-    <path d="M8 22.5 13.5 9h5L24 22.5" fill="none" stroke="var(--surface)" strokeWidth="2.4" strokeLinejoin="round" />
-    <path d="M11 17.5h10" stroke="var(--shaky)" strokeWidth="2.4" />
+  <svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="15" fill="var(--ink)" />
+    <path d="M12 13 V51 H53" fill="none" stroke="var(--surface)" strokeOpacity=".26" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <g fill="none" stroke="var(--surface)" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M25 41.5 V17 M38 32.5 V17" strokeWidth="2" strokeOpacity=".55" />
+      <path d="M15.5 17 C17.5 31 20 38.5 25 41.5 M25 17 C27.5 26 31 31 38 32.5 M38 17 C41.5 22 45.5 24.2 51 24.6" strokeWidth="3.6" />
+    </g>
+    <circle cx="51" cy="24.6" r="4.3" fill="var(--shaky)" />
   </svg>
 );

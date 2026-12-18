@@ -11,7 +11,7 @@ import type { CourseRef } from './tracker';
  * SDK calls (plugins.remnote.com): storage.getSynced / setSynced.
  */
 
-export const SYNC_SCHEMA = 'course-autopilot/sync-v2';
+export const SYNC_SCHEMA = 'romemory/sync-v1';
 export const LOCAL_SERVER = 'http://localhost:8080';
 export const DASHBOARD_URL = `${LOCAL_SERVER}/dashboard/`;
 const STATUS_KEY = 'dashboard-sync-status';

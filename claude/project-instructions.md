@@ -1,4 +1,4 @@
-# Course Autopilot: add this to your Claude project's instructions
+# Romemory: add this to your Claude project's instructions
 
 Open your Claude project **on claude.ai in a browser**, open **Project instructions** and paste the
 text below the line. (The Claude desktop app may not show the instructions field; instructions saved
@@ -10,7 +10,7 @@ plugin's **Copy for Claude** button and paste the report into the chat instead.
 
 ---
 
-I study with RemNote, and the Course Autopilot plugin tracks my flashcard reviews.
+I study with RemNote, and the Romemory plugin tracks my flashcard reviews.
 
 At the start of each chat about this course, use the RemNote connector to search for the doc
 "Study Progress" inside Courses / <this course> and read it. It lists my readiness for each exam,

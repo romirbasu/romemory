@@ -154,7 +154,7 @@ export function loadEngine(url?: string): Promise<Engine> {
       const mod = await import(/* webpackIgnore: true */ href);
       active = wasmEngine((await mod.default()) as WasmModule);
     } catch (e) {
-      console.info('[course-autopilot] C++ engine not loaded, using the TypeScript engine.', e);
+      console.info('[romemory] C++ engine not loaded, using the TypeScript engine.', e);
     }
     return active;
   })();

@@ -50,7 +50,7 @@ describe('hand-off prompts', () => {
 
   it('practice prompt asks for the practice schema for this exam', () => {
     const p = practicePrompt(stat, exam);
-    expect(p).toContain('"schema": "course-autopilot/practice-v1"');
+    expect(p).toContain('"schema": "romemory/practice-v1"');
     expect(p).toContain('"exam": "Midterm 1"');
   });
 });

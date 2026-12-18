@@ -29,8 +29,8 @@ module.exports = {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Course Autopilot</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f1b16'/%3E%3Cpath d='M8 22.5 13.5 9h5L24 22.5' fill='none' stroke='%23fcfaf5' stroke-width='2.4'/%3E%3Cpath d='M11 17.5h10' stroke='%23d49b1a' stroke-width='2.4'/%3E%3C/svg%3E" />
+  <title>Romemory</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' role='img' aria-label='Romemory'%3E %3Crect width='64' height='64' rx='15' fill='%231f1b16'/%3E %3Cpath d='M12 13 V51 H53' fill='none' stroke='%23fcfaf5' stroke-opacity='.26' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E %3Cg fill='none' stroke='%23fcfaf5' stroke-linecap='round' stroke-linejoin='round'%3E %3Cpath d='M25 41.5 V17 M38 32.5 V17' stroke-width='2' stroke-opacity='.55'/%3E %3Cpath d='M15.5 17 C17.5 31 20 38.5 25 41.5 M25 17 C27.5 26 31 31 38 32.5 M38 17 C41.5 22 45.5 24.2 51 24.6' stroke-width='3.6'/%3E %3C/g%3E %3Ccircle cx='51' cy='24.6' r='4.3' fill='%23d49b1a'/%3E %3C/svg%3E" />
 </head>
 <body><div id="root"></div></body>
 </html>`,

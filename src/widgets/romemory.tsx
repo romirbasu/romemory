@@ -386,7 +386,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'claude', label: 'Link Claude', icon: 'link' },
 ];
 
-export const CourseAutopilot = () => {
+export const Romemory = () => {
   const plugin = usePlugin();
   const [tab, setTab] = useState<Tab | null>(null);
   const [course, setCourse] = useState<string | null>(null);
@@ -405,7 +405,7 @@ export const CourseAutopilot = () => {
   return (
     <div className="ca" style={{ padding: 12 }}>
       <Styles />
-      <h1>Course Autopilot</h1>
+      <h1>Romemory</h1>
       {!reviewing && (
         <div className="ca-tabs">
           {TABS.map((t) => (
@@ -440,4 +440,4 @@ export const CourseAutopilot = () => {
 };
 
 loadEngine();
-renderWidget(CourseAutopilot);
+renderWidget(Romemory);
