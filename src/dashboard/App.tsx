@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CardStat, CourseStat, ExamStat, TopicStat } from '../lib/analysis';
 import { CLAUDE_URL, practicePrompt, rewritePrompt, tutorPrompt, type TopicNotes } from '../lib/prompts';
-import { engine, loadEngine } from '../lib/engine';
+import { engine, loadEngine, NEW_PER_DAY_NO_DATE } from '../lib/engine';
 
 /**
  * The study dashboard website (http://localhost:8080/dashboard/). The plugin sends each course's
@@ -211,13 +211,20 @@ function AllCourses({ courses, records, onOpen }: { courses: CourseSummary[]; re
           return (
             <button key={c.id} className="card course-card" onClick={() => onOpen(c.id)}>
               <h3>{c.name}</h3>
-              <p className="note">{e ? `${e.name}${e.date ? ` · ${examDateLong(e.date)} · ${e.daysLeft === 0 ? 'today' : `${e.daysLeft} days left`}` : ' · no date yet'}` : s ? 'No exams yet' : 'Reading…'}</p>
+              <p className="note">
+                {e
+                  ? `${e.name}${e.general ? ' · general knowledge' : e.date ? ` · ${examDateLong(e.date)} · ${e.daysLeft === 0 ? 'today' : `${e.daysLeft} days left`}` : ' · no date yet'}`
+                  : s
+                    ? 'No topics yet'
+                    : 'Reading…'}
+              </p>
               <div className="ready">
                 {e?.readiness === null || !e ? '–' : Math.round(e.readiness * 100)}
                 {e?.readiness != null && <small>%</small>}
               </div>
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                Readiness{e?.examDayOnPlan != null ? ` · ${pct(e.examDayOnPlan)} on exam day if you keep to the plan` : ''}
+                {e?.general ? 'Retention' : 'Readiness'}
+                {e?.examDayOnPlan != null ? ` · ${pct(e.examDayOnPlan)} on exam day if you keep to the plan` : ''}
               </p>
               <dl className="facts">
                 <dt>Cards today</dt>
@@ -278,6 +285,7 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
           ) : (
             <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{exam.name}</span>
           )}
+          {exam.general && <span className="faint">General knowledge · no exam, paced to keep it in memory</span>}
           {exam.date && (
             <>
               <span>{examDateLong(exam.date)}</span>
@@ -285,7 +293,9 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
               <span>{exam.daysLeft === 0 ? 'Today' : exam.daysLeft === 1 ? 'Tomorrow' : `${exam.daysLeft} days left`}</span>
             </>
           )}
-          {!exam.date && <span className="faint">No date yet. Set it in RemNote, in the Course Autopilot sidebar.</span>}
+          {!exam.date && !exam.general && (
+            <span className="faint">No date yet. Set it in RemNote, in the Course Autopilot sidebar, or mark it General.</span>
+          )}
         </div>
       </section>
 
@@ -295,7 +305,13 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
             <h2 className="label" id="today-h">
               Today
             </h2>
-            <p className="note">{exam.daysLeft !== null ? `Paced so every card is seen before the ${exam.name}` : 'Set an exam date to pace this'}</p>
+            <p className="note">
+              {exam.general
+                ? `A steady pace: the reviews due, plus up to ${NEW_PER_DAY_NO_DATE} new cards a day`
+                : exam.daysLeft !== null
+                  ? `Paced so every card is seen before the ${exam.name}`
+                  : 'Set an exam date to pace this'}
+            </p>
           </div>
           <div className="today">
             <div>
@@ -316,14 +332,14 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
                   </span>
                 ))
               ) : (
-                <span className="note">Nothing due. A good day to try a practice exam.</span>
+                <span className="note">Nothing due. A good day to try a practice {exam.general ? 'quiz' : 'exam'}.</span>
               )}
             </div>
             <div className="actions-col">
               <CopyBtn primary label="Start a tutor session" text={tutorText} onCopied={() => window.open(CLAUDE_URL, '_blank')} />
               <button className="btn" onClick={() => setPractice(true)}>
                 <Icon name="paste" />
-                Practice exam
+                {exam.general ? 'Practice quiz' : 'Practice exam'}
               </button>
             </div>
           </div>
@@ -332,7 +348,7 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
         <section className="card col-4" aria-labelledby="ready-h">
           <div className="card-head">
             <h2 className="label" id="ready-h">
-              Readiness
+              {exam.general ? 'Retention' : 'Readiness'}
             </h2>
           </div>
           <div className={`hero-num ${exam.readiness === null ? 'empty' : ''}`}>
@@ -365,7 +381,9 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
             </div>
           )}
           <p className="note" style={{ marginTop: 14 }}>
-            The share of this exam’s cards you’d likely remember, estimated from your answers. Not a grade.
+            {exam.general
+              ? 'The share of these cards you’d likely remember right now, estimated from your answers.'
+              : 'The share of this exam’s cards you’d likely remember, estimated from your answers. Not a grade.'}
           </p>
           <dl className="facts">
             <dt>Cards reviewed</dt>
@@ -374,15 +392,19 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
             </dd>
             <dt>Due now</dt>
             <dd>{exam.dueNow}</dd>
-            <dt>To do before the {exam.name}</dt>
-            <dd>{exam.dueBeforeExam ?? <small>set a date</small>}</dd>
+            {!exam.general && (
+              <>
+                <dt>To do before the {exam.name}</dt>
+                <dd>{exam.dueBeforeExam ?? <small>set a date</small>}</dd>
+              </>
+            )}
           </dl>
         </section>
 
         <section className="card col-8" aria-labelledby="trend-h">
           <div className="card-head">
             <h2 className="label" id="trend-h">
-              Readiness over time
+              {exam.general ? 'Retention' : 'Readiness'} over time
             </h2>
             <p className="note">Replayed from your answers, day by day</p>
           </div>
@@ -515,7 +537,7 @@ function Course({ stat, notes }: { stat: CourseStat; notes: Record<string, Topic
             <section className="card" aria-labelledby="practice-h">
               <div className="card-head">
                 <h2 className="label" id="practice-h">
-                  Practice exams
+                  {exam.general ? 'Practice quizzes' : 'Practice exams'}
                 </h2>
               </div>
               <ul className="rows">
@@ -579,7 +601,7 @@ function Topics({
     </th>
   );
 
-  if (!rows.length) return <p className="note">No flashcards in this exam yet.</p>;
+  if (!rows.length) return <p className="note">No flashcards here yet.</p>;
 
   return (
     <table className="topics">
@@ -680,13 +702,13 @@ function PracticeDialog({ stat, exam, onClose }: { stat: CourseStat; exam: ExamS
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="practice-dlg">
-        <h2 id="practice-dlg">Practice exam for the {exam.name}</h2>
+        <h2 id="practice-dlg">{exam.general ? `Practice quiz for ${stat.course}` : `Practice exam for the ${exam.name}`}</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Claude writes a mock exam weighted to your weakest topics. Each question becomes a card in RemNote, and this page scores your first try.
+          Claude writes a {exam.general ? 'quiz' : 'mock exam'} weighted to your weakest topics. Each question becomes a card in RemNote, and this page scores your first try.
         </p>
         <ol>
           <li>
-            <CopyBtn primary label="Copy the prompt" text={() => practicePrompt(stat, exam)} /> then paste it into your Claude project for this class.
+            <CopyBtn primary label="Copy the prompt" text={() => practicePrompt(stat, exam)} /> then paste it into your Claude project {exam.general ? 'or chat about it' : 'for this class'}.
           </li>
           <li>
             In RemNote, open <b>Course Autopilot</b> (Alt+Shift+C), go to <b>Add course</b>, paste Claude’s reply in step 3 and press <b>Review and build</b>.
@@ -709,7 +731,7 @@ function Empty({ offline }: { offline?: boolean }) {
     <section className="empty">
       <p className="eyebrow">{offline ? 'The local server is stopped' : 'Nothing synced yet'}</p>
       <h1>Your study dashboard</h1>
-      <p className="lede">Readiness for each exam, today’s plan, the topics that need work and the cards you keep missing, from your RemNote reviews.</p>
+      <p className="lede">Readiness for each exam (or retention, for general knowledge), today’s plan, the topics that need work and the cards you keep missing, from your RemNote reviews.</p>
       <ol className="steps">
         <li>
           <span>

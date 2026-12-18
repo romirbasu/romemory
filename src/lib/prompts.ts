@@ -1,14 +1,12 @@
-// The text the plugin copies for Claude. claude/export-prompt.md and claude/project-instructions.md
-// hold the same text for reading on GitHub; `npm run prompts` rewrites them, and a test checks they match.
+// The text the plugin copies for Claude. claude/export-prompt.md, claude/export-prompt-general.md and
+// claude/project-instructions.md hold the same text for reading on GitHub; `npm run prompts` rewrites them, and a test checks they match.
 
-import { pct, planLine, problemCards, weakCards, type CardStat, type CourseStat, type ExamStat, type TopicStat } from './analysis';
+import { pct, planLine, problemCards, scoreWord, weakCards, type CardStat, type CourseStat, type ExamStat, type TopicStat } from './analysis';
 
-const EXPORT_PROMPT = `Export this course to RemNote as a Course Pack for the Course Autopilot plugin.
+const EXPORT_TEMPLATE = `Export this course to RemNote as a Course Pack for the Course Autopilot plugin.
 
 - Course name: use the course's official name from this project, exactly the same in every part.
-- Exam: my **{{EXAM}}**. Use its date from this project. If you don't know the date, ask me before writing anything.
-
-Use everything you know from this project: the syllabus, lecture notes, my questions, what I got wrong, and where I'm weak. The goal is studying for this exam.
+{{GOAL}}
 
 **Output format.** Reply with JSON only, in a single \`\`\`json code block, matching this shape exactly:
 
@@ -34,13 +32,13 @@ Use everything you know from this project: the syllabus, lecture notes, my quest
       "starter": false
     }
   ],
-  "exams": [{ "name": "{{EXAM}}", "date": "<YYYY-MM-DD>", "topic_ids": ["<every topic id in this part>"] }]
+  "exams": {{EXAMS}}
 }
 \`\`\`
 
 **Rules**
-1. Cover every topic that's on the exam, in course order.
-2. Give 5–10 flashcards per topic. Weight them toward the formulas, theorems and problem types that are most likely on the exam, and toward my weak spots. Pick the card type that fits each fact:
+1. {{COVER}}
+2. Give 5–10 flashcards per topic. {{WEIGHT}} Pick the card type that fits each fact:
    - **cloze** for a formula or key fact inside a sentence (hide only the part to remember),
    - **concept** for a term and its definition,
    - **multiline** for steps of a method or a list to recall in order,
@@ -50,7 +48,26 @@ Use everything you know from this project: the syllabus, lecture notes, my quest
 4. Never write the character sequences \`>>\`, \`<<\`, \`<>\`, \`::\`, \`;;\`, \`{{\` or \`}}\` inside summary or from_claude, because RemNote treats them as flashcard syntax. Double braces belong only in the text of a cloze card.
 5. Unknown dates are \`null\`. Don't guess. If a topic's content comes only from its title, set \`"starter": true\`.
 6. Use \`\\n\` for line breaks inside strings, and make sure the JSON is valid.
-7. **If there are more than 12 topics, split the output into parts of at most 12 topics.** Send Part 1 now and wait for me to say "next" before each further part. Every part is a complete pack: the same \`course\`, the same exam name and date, and \`topic_ids\` listing only the topics in that part.`;
+7. **If there are more than 12 topics, split the output into parts of at most 12 topics.** Send Part 1 now and wait for me to say "next" before each further part. {{PARTS}}`;
+
+const EXAM_GOAL = {
+  GOAL: "- Exam: my **{{EXAM}}**. Use its date from this project. If you don't know the date, ask me before writing anything.\n\nUse everything you know from this project: the syllabus, lecture notes, my questions, what I got wrong, and where I'm weak. The goal is studying for this exam.",
+  EXAMS: '[{ "name": "{{EXAM}}", "date": "<YYYY-MM-DD>", "topic_ids": ["<every topic id in this part>"] }]',
+  COVER: "Cover every topic that's on the exam, in course order.",
+  WEIGHT: 'Weight them toward the formulas, theorems and problem types that are most likely on the exam, and toward my weak spots.',
+  PARTS: 'Every part is a complete pack: the same `course`, the same exam name and date, and `topic_ids` listing only the topics in that part.',
+};
+
+const GENERAL_GOAL = {
+  GOAL: "- This is general knowledge I want to keep, **not for an exam**: there is no exam and no date. If there's no official course name, use a short clear name for the subject, like \"Python data structures & algorithms\".\n\nUse everything you know from this project or chat: my notes, what I've asked, what I got wrong, and where I'm weak. If there's little to go on, ask me first what to cover, my level, and how deep to go. The goal is understanding it and remembering it long-term.",
+  EXAMS: '[]',
+  COVER: 'Cover the subject in a sensible learning order, from the basics up.',
+  WEIGHT: "Weight them toward the core ideas and the ones I'd actually use, the classic patterns and mistakes, and my weak spots.",
+  PARTS: 'Every part is a complete pack: the same `course` and `"exams": []`.',
+};
+
+const fillGoal = (goal: Record<string, string>) =>
+  Object.entries(goal).reduce((t, [key, value]) => t.split(`{{${key}}}`).join(value), EXPORT_TEMPLATE);
 
 const PROJECT_INSTRUCTIONS = `I study with RemNote, and the Course Autopilot plugin tracks my flashcard reviews.
 
@@ -69,8 +86,12 @@ card that's unclear. Rewrite the cards listed under "Cards to rewrite": split a 
 smaller ones, or reword a confusing one. Never edit my "My Notes" sections. Don't edit the Study
 Progress doc; the plugin rewrites it after every review session.`;
 
-/** The one-off prompt that makes a Claude project write its course as a Course Pack. */
-export const exportPrompt = (exam: string) => EXPORT_PROMPT.split('{{EXAM}}').join(exam.trim() || 'Final');
+/**
+ * The one-off prompt that makes a Claude project write its course as a Course Pack. Pass the exam's
+ * name, or null for general knowledge (no exam, no date: the topics go in a "Topics" folder).
+ */
+export const exportPrompt = (exam: string | null) =>
+  exam === null ? fillGoal(GENERAL_GOAL) : fillGoal(EXAM_GOAL).split('{{EXAM}}').join(exam.trim() || 'Final');
 
 /** Standing project instructions: read Study Progress each chat, teach weak spots, fix cards. */
 export const projectInstructions = (course: string | null) => PROJECT_INSTRUCTIONS.split('{{COURSE}}').join(course?.trim() || 'this course');
@@ -91,10 +112,10 @@ export function tutorPrompt(stat: CourseStat, exam: ExamStat | null, notes: Map<
   const missed = weakCards(stat, 10).filter(({ topic }) => !exam || topic.folder === exam.name);
   const topics = [...new Map(missed.map(({ topic }) => [topic.remId, topic])).values()];
   const lines = [
-    `Let's do a focused tutoring session for ${stat.course}${exam ? `, for my ${exam.name}` : ''}.`,
+    `Let's do a focused tutoring session for ${stat.course}${exam && !exam.general ? `, for my ${exam.name}` : ''}.`,
     '',
     exam
-      ? `Where I stand: readiness ${pct(exam.readiness)}${exam.date ? `, exam on ${exam.date} (${exam.daysLeft} days left)` : ''}. Today's plan: ${planLine(exam)}`
+      ? `Where I stand: ${scoreWord(exam)} ${pct(exam.readiness)}${exam.general ? ' (general knowledge, no exam)' : exam.date ? `, exam on ${exam.date} (${exam.daysLeft} days left)` : ''}. Today's plan: ${planLine(exam)}`
       : '',
     '',
     missed.length ? 'The cards I keep missing (from my RemNote reviews):' : "I haven't missed any cards yet. Quiz me on the weakest topics instead.",
@@ -141,11 +162,14 @@ export function practicePrompt(stat: CourseStat, exam: ExamStat): string {
   const problems = problemCards(stat, 5)
     .filter(({ topic }) => topic.folder === exam.name)
     .map(({ card }) => card.front);
-  return `Write me a practice exam for my ${exam.name} in ${stat.course}, like the real one: the same kinds of problems, at exam difficulty.
+  const ask = exam.general
+    ? `Write me a practice quiz for ${stat.course}: the kinds of problems I'd really need to solve, at a solid level.`
+    : `Write me a practice exam for my ${exam.name} in ${stat.course}, like the real one: the same kinds of problems, at exam difficulty.`;
+  return `${ask}
 
 Weight it toward my weakest topics (from my RemNote reviews): ${weakest.join('; ') || 'no reviews yet, so cover everything evenly'}.${problems.length ? `\nI also keep failing: ${problems.join('; ')}.` : ''}
 
-Use everything in this project: past exams, problem sets, the syllabus and what I got wrong.
+${exam.general ? 'Use everything in this project or chat, and what I got wrong.' : 'Use everything in this project: past exams, problem sets, the syllabus and what I got wrong.'}
 
 Reply with JSON only, in a single \`\`\`json code block:
 

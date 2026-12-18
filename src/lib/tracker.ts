@@ -1,7 +1,7 @@
 import type { PluginRem, RNPlugin } from '@remnote/plugin-sdk';
 import { analyzeCourse, buildReport, type CardSnapshot, type CourseStat, type TopicSnapshot } from './analysis';
 import { ROOT_FOLDER } from './build';
-import { getExamDates, getExamFolderIds, readSchedulerDate, setExamDates, writeSchedulerDate } from './examDates';
+import { getExamDates, getExamFolderIds, getGeneralFolderIds, readSchedulerDate, setExamDates, setGeneralFolder, writeSchedulerDate } from './examDates';
 import { syncCourses } from './sync';
 
 /**
@@ -80,14 +80,30 @@ export async function scanCourse(plugin: RNPlugin, course: CourseRef): Promise<C
 
   const topics: TopicSnapshot[] = [];
   const dates = { ...(await getExamDates(plugin, course.remId)) };
+  const generalIds = await getGeneralFolderIds(plugin);
+  const general = folders.filter((f) => generalIds.has(f.rem._id)).map((f) => f.name);
   for (const f of folders) {
     // A date set in RemNote's own Exam Scheduler wins over the plugin's copy.
-    const inRemNote = await readSchedulerDate(f.rem);
+    const inRemNote = generalIds.has(f.rem._id) ? null : await readSchedulerDate(f.rem);
     if (inRemNote) dates[f.name] = inRemNote;
     const snaps = await Promise.all((await f.rem.getChildrenRem()).map((t) => topicSnapshot(plugin, t, f.name)));
     for (const s of snaps) if (s) topics.push(s);
   }
-  return analyzeCourse(course.name, topics, dates);
+  return analyzeCourse(course.name, topics, dates, Date.now(), { general });
+}
+
+/**
+ * Switch a folder between "for an exam" and "general knowledge". Going general clears its exam date,
+ * here and in RemNote's Exam Scheduler, so nothing counts down.
+ */
+export async function setFolderGeneral(plugin: RNPlugin, course: CourseRef, folderName: string, general: boolean): Promise<void> {
+  const folder = await plugin.rem.findByName([folderName], course.remId);
+  if (!folder) throw new Error(`Folder "${folderName}" not found in ${course.name}`);
+  await setGeneralFolder(plugin, folder._id, general);
+  if (general) {
+    await setExamDates(plugin, course.remId, { [folderName]: null });
+    await writeSchedulerDate(plugin, folder, null);
+  }
 }
 
 /** Set an exam's date in the plugin and in RemNote's Exam Scheduler. Returns whether RemNote took it. */

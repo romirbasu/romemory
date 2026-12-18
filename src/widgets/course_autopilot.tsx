@@ -97,7 +97,8 @@ function Review({
       </Button>
       <h2>{draft.course}</h2>
       <p className="ca-muted">
-        {draft.topics.length} topics · {cards} flashcards · {draft.exams.length} exam{draft.exams.length === 1 ? '' : 's'}
+        {draft.topics.length} topics · {cards} flashcards ·{' '}
+        {draft.exams.length ? `${draft.exams.length} exam${draft.exams.length === 1 ? '' : 's'}` : 'general knowledge, no exam'}
         {draft.term ? ` · ${draft.term}` : ''}
       </p>
 
@@ -125,7 +126,10 @@ function Review({
         </div>
       ) : (
         <>
-          <h3>Exams</h3>
+          {draft.exams.length > 0 && <h3>Exams</h3>}
+          {!draft.exams.length && (
+            <p className="ca-muted">No exam: the topics go in a “Topics” folder, paced to keep them in memory instead of counting down to a date.</p>
+          )}
           {draft.exams.map((e, i) => (
             <div key={i} className="ca-row" style={{ margin: '4px 0' }}>
               <input className="ca-input" style={{ flex: 1 }} value={e.name} onChange={(ev) => setExam(i, { name: ev.target.value })} />
@@ -185,6 +189,7 @@ function Review({
 function AddCourse({ onReview }: { onReview: (pack: CoursePack, sourceRemId: string | null) => void }) {
   const plugin = usePlugin();
   const [exam, setExam] = useState('Final');
+  const [general, setGeneral] = useState(false);
   const [copied, setCopied] = useState(false);
   const [paste, setPaste] = useState('');
   const [pasteErrors, setPasteErrors] = useState<string[]>([]);
@@ -229,18 +234,34 @@ function AddCourse({ onReview }: { onReview: (pack: CoursePack, sourceRemId: str
       <p className="ca-muted">Turn the Claude project you already use for a class into a RemNote course with flashcards.</p>
 
       <Step n={1} done={copied} title="Copy the prompt">
+        <div className="ca-tabs" style={{ margin: '0 0 6px' }}>
+          <button className={`ca-tab ${general ? '' : 'active'}`} onClick={() => setGeneral(false)}>
+            For an exam
+          </button>
+          <button className={`ca-tab ${general ? 'active' : ''}`} onClick={() => setGeneral(true)}>
+            General knowledge
+          </button>
+        </div>
         <div className="ca-row">
-          <span className="ca-muted">For my</span>
-          <input className="ca-input" style={{ width: 110 }} value={exam} onChange={(e) => setExam(e.target.value)} />
+          {general ? (
+            <span className="ca-muted">No exam, no date. Paced to keep it in memory.</span>
+          ) : (
+            <>
+              <span className="ca-muted">For my</span>
+              <input className="ca-input" style={{ width: 110 }} value={exam} onChange={(e) => setExam(e.target.value)} />
+            </>
+          )}
           <span onClick={() => setCopied(true)}>
-            <CopyButton text={exportPrompt(exam)} label="Copy prompt" toast="Prompt copied. Paste it into your Claude project." />
+            <CopyButton text={exportPrompt(general ? null : exam)} label="Copy prompt" toast="Prompt copied. Paste it into Claude." />
           </span>
         </div>
       </Step>
 
       <Step n={2} title="Paste it into your Claude project">
         <p className="ca-muted" style={{ margin: '0 0 6px' }}>
-          Open the project for this class, start a new chat inside it, paste and send. Claude replies with your course as JSON.
+          {general
+            ? 'Paste it into a Claude project or chat about the subject and send. Claude may ask what to cover, then replies with the course as JSON.'
+            : 'Open the project for this class, start a new chat inside it, paste and send. Claude replies with your course as JSON.'}
         </p>
         <LinkButton href={CLAUDE_URL}>Open Claude</LinkButton>
       </Step>

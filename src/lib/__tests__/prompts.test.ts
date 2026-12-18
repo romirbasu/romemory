@@ -9,6 +9,7 @@ import { card, NOW, topic } from './fixtures';
 // `npm run prompts` rewrites the text part from src/lib/prompts.ts.
 const docs = [
   { file: 'export-prompt.md', text: exportPrompt('Final') },
+  { file: 'export-prompt-general.md', text: exportPrompt(null) },
   { file: 'project-instructions.md', text: projectInstructions('<this course>') },
 ];
 

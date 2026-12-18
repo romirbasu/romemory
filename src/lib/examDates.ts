@@ -32,6 +32,22 @@ export async function rememberExamFolder(plugin: RNPlugin, remId: string) {
   if (!ids.includes(remId)) await plugin.storage.setSynced(EXAM_FOLDERS_KEY, [...ids, remId]);
 }
 
+/**
+ * General-knowledge folders: studied for their own sake, with no exam (say, Python data structures).
+ * They get retention and a steady daily pace instead of a countdown. Any folder can be switched.
+ */
+const GENERAL_FOLDERS_KEY = 'general-folder-ids';
+
+export async function getGeneralFolderIds(plugin: RNPlugin): Promise<Set<string>> {
+  return new Set((await plugin.storage.getSynced<string[]>(GENERAL_FOLDERS_KEY)) ?? []);
+}
+
+export async function setGeneralFolder(plugin: RNPlugin, remId: string, general: boolean) {
+  const ids = (await plugin.storage.getSynced<string[]>(GENERAL_FOLDERS_KEY)) ?? [];
+  const next = general ? [...new Set([...ids, remId])] : ids.filter((id) => id !== remId);
+  if (next.length !== ids.length) await plugin.storage.setSynced(GENERAL_FOLDERS_KEY, next);
+}
+
 const DECK = BuiltInPowerupCodes.Deck;
 
 /** Every Deck slot on a Rem, as RemNote stores it. Used to learn the Exam Scheduler's format. */

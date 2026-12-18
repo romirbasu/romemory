@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { usePlugin } from '@remnote/plugin-sdk';
-import { buildReport, pct, reportToText, weakCards, type CourseStat } from '../lib/analysis';
+import { buildReport, pct, reportToText, scoreWord, weakCards, type CourseStat } from '../lib/analysis';
 import { readTopicNotes } from '../lib/notes';
 import { CLAUDE_URL, tutorPrompt } from '../lib/prompts';
 import { DASHBOARD_URL, getSyncStatus, syncCourses, type SyncStatus } from '../lib/sync';
-import { listCourses, saveExamDate, scanCourse, writeProgressDoc, type CourseRef } from '../lib/tracker';
+import { listCourses, saveExamDate, scanCourse, setFolderGeneral, writeProgressDoc, type CourseRef } from '../lib/tracker';
 import { Button, CopyButton, LinkButton } from './ui';
 
 /**
@@ -108,11 +108,13 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
         <div key={e.name} className="ca-card">
           <div className="ca-row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
             <b>{e.name}</b>
-            <span className="ca-muted">{e.date ? (e.daysLeft === 0 ? 'today' : `${e.daysLeft} days left`) : 'no date'}</span>
+            <span className="ca-muted">
+              {e.general ? 'general knowledge' : e.date ? (e.daysLeft === 0 ? 'today' : `${e.daysLeft} days left`) : 'no date'}
+            </span>
           </div>
           <div className="ca-row" style={{ alignItems: 'baseline', gap: 8, marginTop: 6 }}>
             <span className="ca-big">{pct(e.readiness)}</span>
-            <span className="ca-muted">readiness</span>
+            <span className="ca-muted">{scoreWord(e)}</span>
           </div>
           {e.examDayOnPlan !== null && e.examDayIfStop !== null && (
             <p className="ca-muted" style={{ margin: '4px 0 0' }}>
@@ -145,23 +147,41 @@ export function DashboardPanel({ onAddCourse }: { onAddCourse: () => void }) {
 
       {stat && stat.exams.length > 0 && course && (
         <>
-          <h3>Exam dates</h3>
+          <h3>Exams</h3>
           {stat.exams.map((e) => (
             <div key={e.name} className="ca-row" style={{ justifyContent: 'space-between', margin: '4px 0' }}>
-              <span>{e.name}</span>
-              <input
-                type="date"
-                className="ca-input"
-                value={e.date ?? ''}
+              <span style={{ flex: 1 }}>{e.name}</span>
+              <select
+                className="ca-select"
+                value={e.general ? 'general' : 'exam'}
+                title="General knowledge has no exam date: it shows retention and a steady daily pace"
                 onChange={(ev) => {
-                  const d = ev.target.value || null;
-                  run('Saving date…', async () => {
-                    const ok = await saveExamDate(plugin, course, e.name, d);
-                    setNote(ok ? 'Saved, and set in RemNote’s Exam Scheduler.' : 'Saved in Course Autopilot.');
+                  const general = ev.target.value === 'general';
+                  run('Saving…', async () => {
+                    await setFolderGeneral(plugin, course, e.name, general);
+                    setNote(general ? `${e.name} is general knowledge now: no exam date, a steady pace.` : `Set a date for the ${e.name} to pace it.`);
                     await read(course);
                   });
                 }}
-              />
+              >
+                <option value="exam">Exam</option>
+                <option value="general">General</option>
+              </select>
+              {!e.general && (
+                <input
+                  type="date"
+                  className="ca-input"
+                  value={e.date ?? ''}
+                  onChange={(ev) => {
+                    const d = ev.target.value || null;
+                    run('Saving date…', async () => {
+                      const ok = await saveExamDate(plugin, course, e.name, d);
+                      setNote(ok ? 'Saved, and set in RemNote’s Exam Scheduler.' : 'Saved in Course Autopilot.');
+                      await read(course);
+                    });
+                  }}
+                />
+              )}
             </div>
           ))}
           {note && <p className="ca-ok">{note}</p>}

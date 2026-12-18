@@ -1,11 +1,13 @@
 import { BuiltInPowerupCodes, SetRemType, type PluginRem, type RNPlugin } from '@remnote/plugin-sdk';
 import { cardKey, splitCloze, type CoursePack, type Flashcard, type PracticePack, type Topic } from './coursePack';
-import { rememberExamFolder, setExamDates, writeSchedulerDate } from './examDates';
+import { rememberExamFolder, setExamDates, setGeneralFolder, writeSchedulerDate } from './examDates';
 
 /**
  * Build a Course Pack inside RemNote:
  *   Courses / <course> / <exam> / "<id> <title>" (document)
  *     Summary · From Claude · My Notes · Flashcards
+ * Topics on no exam (a general-knowledge course has no exams at all) go in a "Topics" folder,
+ * which the tracker treats as general knowledge: retention and a steady pace, no countdown.
  *
  * Safe to re-run and to run several packs for the same course: every folder, doc and section is
  * found by name before it is created; Summary / From Claude are only filled when empty; cards are
@@ -20,7 +22,9 @@ import { rememberExamFolder, setExamDates, writeSchedulerDate } from './examDate
  */
 
 export const ROOT_FOLDER = 'Courses';
-const UNASSIGNED = 'Unassigned';
+/** The folder for topics that are on no exam. Older builds called it "Unassigned"; that one is reused. */
+export const GENERAL_FOLDER = 'Topics';
+const LEGACY_GENERAL_FOLDER = 'Unassigned';
 
 export type BuildReport = {
   courseRemId: string;
@@ -29,7 +33,7 @@ export type BuildReport = {
   cardsAdded: number;
   remCreated: number;
   ms: number;
-  examFolders: { name: string; date: string | null; remId: string; inScheduler: boolean }[];
+  examFolders: { name: string; date: string | null; remId: string; inScheduler: boolean; general: boolean }[];
 };
 
 type Log = (line: string) => void;
@@ -111,7 +115,7 @@ export async function createCard(plugin: RNPlugin, card: Flashcard, parent: Plug
 /** Each topic lives in one exam folder: the earliest exam that lists it (by date, then pack order). */
 export function homeExam(pack: CoursePack, t: Topic): string {
   const byDate = [...pack.exams].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'));
-  return byDate.find((e) => e.topic_ids.includes(t.id))?.name ?? UNASSIGNED;
+  return byDate.find((e) => e.topic_ids.includes(t.id))?.name ?? GENERAL_FOLDER;
 }
 
 export async function buildCourse(plugin: RNPlugin, pack: CoursePack, log: Log): Promise<BuildReport> {
@@ -130,8 +134,11 @@ export async function buildCourse(plugin: RNPlugin, pack: CoursePack, log: Log):
   for (const [i, t] of pack.topics.entries()) {
     const home = homeExam(pack, t);
     if (!examFolders.has(home)) {
-      const f = await h.folder(home, course);
+      const general = home === GENERAL_FOLDER && !pack.exams.some((e) => e.name === GENERAL_FOLDER);
+      const legacy = general ? await plugin.rem.findByName([LEGACY_GENERAL_FOLDER], course._id) : undefined;
+      const f = legacy ?? (await h.folder(home, course));
       await rememberExamFolder(plugin, f._id);
+      if (general) await setGeneralFolder(plugin, f._id, true);
       examFolders.set(home, f);
     }
     const parent = examFolders.get(home)!;
@@ -178,9 +185,10 @@ export async function buildCourse(plugin: RNPlugin, pack: CoursePack, log: Log):
   await setExamDates(plugin, course._id, Object.fromEntries(pack.exams.map((e) => [e.name, e.date])));
   const folders: BuildReport['examFolders'] = [];
   for (const [name, rem] of examFolders) {
-    const date = pack.exams.find((e) => e.name === name)?.date ?? null;
+    const exam = pack.exams.find((e) => e.name === name);
+    const date = exam?.date ?? null;
     const inScheduler = date ? await writeSchedulerDate(plugin, rem, date) : false;
-    folders.push({ name, date, remId: rem._id, inScheduler });
+    folders.push({ name, date, remId: rem._id, inScheduler, general: !exam });
   }
 
   return {

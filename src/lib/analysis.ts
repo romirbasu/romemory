@@ -10,7 +10,7 @@
  * turns them into the shapes the UI and the Study Progress report use.
  */
 
-import { engine, PROBLEM_LAPSES, PROBLEM_WRONG_IN_ROW } from './engine';
+import { engine, NEW_PER_DAY_NO_DATE, PROBLEM_LAPSES, PROBLEM_WRONG_IN_ROW } from './engine';
 import { todayPlan, type TodayPlan } from './plan';
 
 export { PROBLEM_LAPSES, PROBLEM_WRONG_IN_ROW };
@@ -64,6 +64,8 @@ export type PracticeStat = { remId: string; title: string; questions: number; at
 
 export type ExamStat = {
   name: string;
+  /** General knowledge: studied for its own sake, no exam. Never has a date or an exam-day projection. */
+  general: boolean;
   date: string | null;
   daysLeft: number | null;
   /** Course topics only (practice exams are in `practice`). */
@@ -186,9 +188,10 @@ export function analyzeCourse(
   topicSnaps: TopicSnapshot[],
   examDates: Record<string, string | null>,
   now: number = Date.now(),
-  opts: { projections?: boolean } = {},
+  opts: { projections?: boolean; general?: string[] } = {},
 ): CourseStat {
   const { projections = true } = opts;
+  const generalFolders = new Set(opts.general ?? []);
   const topics = topicSnaps.map((t) => analyzeTopic(t, now));
   const allCards = topics.flatMap((t) => t.cards);
 
@@ -197,12 +200,14 @@ export function analyzeCourse(
     const inFolder = topics.filter((t) => t.folder === name);
     const ts = inFolder.filter((t) => !t.practice);
     const cards = ts.flatMap((t) => t.cards);
-    const date = examDates[name] ?? null;
+    const general = generalFolders.has(name);
+    const date = general ? null : (examDates[name] ?? null);
     const examEnd = date ? new Date(`${date}T23:59:59`).getTime() : null;
     const withCards = ts.filter((t) => t.strength !== null);
     const daysLeft = examEnd === null ? null : Math.max(0, Math.ceil((startOfDay(examEnd) - startOfDay(now)) / DAY));
     return {
       name,
+      general,
       date,
       daysLeft,
       topics: ts,
@@ -263,14 +268,20 @@ export function snapshotsUntil(stat: CourseStat, until: number): TopicSnapshot[]
 
 /** The course as it stood at a past moment, scored from the answers given by then (no projections). */
 export const statAt = (stat: CourseStat, ms: number) =>
-  analyzeCourse(stat.course, snapshotsUntil(stat, ms), Object.fromEntries(stat.exams.map((e) => [e.name, e.date])), ms, { projections: false });
+  analyzeCourse(stat.course, snapshotsUntil(stat, ms), Object.fromEntries(stat.exams.map((e) => [e.name, e.date])), ms, {
+    projections: false,
+    general: stat.exams.filter((e) => e.general).map((e) => e.name),
+  });
+
+/** What the headline number is called: readiness for an exam, retention for general knowledge. */
+export const scoreWord = (e: Pick<ExamStat, 'general'>): 'readiness' | 'retention' => (e.general ? 'retention' : 'readiness');
 
 export type WeekSummary = {
   reviews: number;
   right: number;
   accuracy: number | null;
   activeDays: number;
-  exams: { name: string; now: number | null; weekAgo: number | null }[];
+  exams: { name: string; word: 'readiness' | 'retention'; now: number | null; weekAgo: number | null }[];
 };
 
 /** The last 7 days: answers, accuracy, and how each exam's readiness moved. */
@@ -284,7 +295,12 @@ export function weekSummary(stat: CourseStat): WeekSummary {
     right,
     accuracy: answers.length ? right / answers.length : null,
     activeDays: new Set(answers.map((a) => startOfDay(a.date))).size,
-    exams: stat.exams.map((e) => ({ name: e.name, now: e.readiness, weekAgo: past.exams.find((p) => p.name === e.name)?.readiness ?? null })),
+    exams: stat.exams.map((e) => ({
+      name: e.name,
+      word: scoreWord(e),
+      now: e.readiness,
+      weekAgo: past.exams.find((p) => p.name === e.name)?.readiness ?? null,
+    })),
   };
 }
 
@@ -350,15 +366,16 @@ export function buildReport(stat: CourseStat): ReportSection[] {
     title: 'Overview',
     lines: [
       `Updated ${localDay(stat.generatedAt)} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')} by the Course Autopilot plugin, from this student's RemNote flashcard reviews.`,
-      ...stat.exams.map(
-        (e) =>
-          `${e.name}: ${e.date ? `on ${e.date} (${e.daysLeft} days left)` : 'date not set'}. Readiness ${pct(e.readiness)} (estimated recall now). Reviewed ${e.reviewedCards} of ${e.cards} cards. ${e.dueNow} due now${e.dueBeforeExam !== null ? `, ${e.dueBeforeExam} to do before the exam` : ''}.${projectionText(e)}`,
+      ...stat.exams.map((e) =>
+        e.general
+          ? `${e.name}: general knowledge, no exam. Retention ${pct(e.readiness)} (estimated recall now). Reviewed ${e.reviewedCards} of ${e.cards} cards. ${e.dueNow} due now. Paced at up to ${NEW_PER_DAY_NO_DATE} new cards a day.`
+          : `${e.name}: ${e.date ? `on ${e.date} (${e.daysLeft} days left)` : 'date not set'}. Readiness ${pct(e.readiness)} (estimated recall now). Reviewed ${e.reviewedCards} of ${e.cards} cards. ${e.dueNow} due now${e.dueBeforeExam !== null ? `, ${e.dueBeforeExam} to do before the exam` : ''}.${projectionText(e)}`,
       ),
       `Today: ${stat.activity.today.reviews} reviews (${stat.activity.today.right} right, ${stat.activity.today.wrong} wrong). Last 7 days: ${stat.activity.week} reviews.`,
     ],
   });
 
-  sections.push({ title: "Today's plan", lines: stat.exams.length ? stat.exams.map(planLine) : ['No exams yet.'] });
+  sections.push({ title: "Today's plan", lines: stat.exams.length ? stat.exams.map(planLine) : ['No topics yet.'] });
 
   const week = weekSummary(stat);
   sections.push({
@@ -367,7 +384,7 @@ export function buildReport(stat: CourseStat): ReportSection[] {
       `${week.reviews} reviews on ${week.activeDays} of the last 7 days, ${pct(week.accuracy)} right.`,
       ...week.exams
         .filter((e) => e.now !== null)
-        .map((e) => `${e.name}: readiness ${pct(e.weekAgo ?? 0)} a week ago, ${pct(e.now)} now.`),
+        .map((e) => `${e.name}: ${e.word} ${pct(e.weekAgo ?? 0)} a week ago, ${pct(e.now)} now.`),
     ],
   });
 
@@ -435,7 +452,7 @@ export function buildReport(stat: CourseStat): ReportSection[] {
     lines: [
       'Use this to pick what to teach next: start with the weakest topics and the missed cards, and skip what is already solid.',
       'When you explain a missed card, add or fix flashcards in that topic doc, in its Flashcards section. Rewrite the cards listed under Cards to rewrite.',
-      'Strength and readiness are estimated recall: a memory model replays each card’s answers and estimates the chance of remembering it now. Unreviewed cards count 0. Weak means the last answer was Again; shaky means Hard, or right now after several recent misses.',
+      'Strength, readiness (for an exam) and retention (for general knowledge, with no exam) are estimated recall: a memory model replays each card’s answers and estimates the chance of remembering it now. Unreviewed cards count 0. Weak means the last answer was Again; shaky means Hard, or right now after several recent misses.',
     ],
   });
 
